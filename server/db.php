@@ -1,0 +1,137 @@
+<?php
+declare(strict_types=1);
+
+function config(): array {
+    static $cfg = null;
+    if ($cfg === null) {
+        $path = __DIR__ . '/config.php';
+        if (!file_exists($path)) {
+            http_response_code(500);
+            die('config.php fehlt. config.sample.php kopieren und ausfüllen.');
+        }
+        $cfg = require $path;
+    }
+    return $cfg;
+}
+
+function db(): SQLite3 {
+    static $conn = null;
+    if ($conn === null) {
+        $cfg = config();
+        if (!is_dir($cfg['DATA_DIR'])) {
+            mkdir($cfg['DATA_DIR'], 0700, true);
+        }
+        $conn = new SQLite3($cfg['DB_PATH']);
+        $conn->busyTimeout(5000);
+        $conn->exec('PRAGMA journal_mode = WAL;');
+        // Muss pro Verbindung gesetzt werden, SQLite hat Fremdschlüssel
+        // standardmäßig aus. Ohne das läuft ON DELETE CASCADE stillschweigend
+        // ins Leere und gelöschte Projekte hinterlassen ihre Kommentare.
+        $conn->exec('PRAGMA foreign_keys = ON;');
+        $conn->exec('
+            CREATE TABLE IF NOT EXISTS projects (
+                id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                slug           TEXT UNIQUE NOT NULL,
+                title          TEXT NOT NULL,
+                video_url      TEXT NOT NULL,
+                allow_download INTEGER NOT NULL DEFAULT 0,
+                created_at     TEXT NOT NULL
+            );
+        ');
+        $conn->exec('
+            CREATE TABLE IF NOT EXISTS comments (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                author     TEXT NOT NULL,
+                t          REAL,
+                body       TEXT NOT NULL,
+                done       INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            );
+        ');
+        $conn->exec('CREATE INDEX IF NOT EXISTS comments_project_idx ON comments(project_id);');
+        $conn->exec('
+            CREATE TABLE IF NOT EXISTS rate_limit (
+                bucket       TEXT NOT NULL,
+                window_start INTEGER NOT NULL,
+                count        INTEGER NOT NULL,
+                PRIMARY KEY (bucket, window_start)
+            );
+        ');
+    }
+    return $conn;
+}
+
+/* ---------- Abfrage-Helfer ---------- */
+
+function db_one(string $sql, array $params = []): ?array {
+    $stmt = db()->prepare($sql);
+    foreach ($params as $k => $v) {
+        $stmt->bindValue($k, $v);
+    }
+    $row = $stmt->execute()->fetchArray(SQLITE3_ASSOC);
+    return $row === false ? null : $row;
+}
+
+function db_all(string $sql, array $params = []): array {
+    $stmt = db()->prepare($sql);
+    foreach ($params as $k => $v) {
+        $stmt->bindValue($k, $v);
+    }
+    $res = $stmt->execute();
+    $out = [];
+    while ($row = $res->fetchArray(SQLITE3_ASSOC)) {
+        $out[] = $row;
+    }
+    return $out;
+}
+
+function db_run(string $sql, array $params = []): void {
+    $stmt = db()->prepare($sql);
+    foreach ($params as $k => $v) {
+        $stmt->bindValue($k, $v);
+    }
+    $stmt->execute();
+}
+
+/* ---------- Allgemeines ---------- */
+
+function valid_slug(string $slug): bool {
+    // randomSlug() im Frontend zieht 16 Zeichen aus einem 31er-Alphabet
+    // (Ziffern und Buchstaben ohne i, l, o, 0, 1 — nichts Verwechselbares).
+    return (bool)preg_match('/^[a-z0-9]{10,32}$/', $slug);
+}
+
+function random_slug(int $len = 16): string {
+    $chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+    $out = '';
+    for ($i = 0; $i < $len; $i++) {
+        $out .= $chars[random_int(0, strlen($chars) - 1)];
+    }
+    return $out;
+}
+
+function now_iso(): string {
+    return gmdate('Y-m-d\TH:i:s\Z');
+}
+
+function json_out(mixed $data, int $status = 200): never {
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
+function json_fail(int $status, string $message): never {
+    json_out(['error' => $message], $status);
+}
+
+function read_json_body(): array {
+    $raw = file_get_contents('php://input') ?: '';
+    $decoded = json_decode($raw, true);
+    return is_array($decoded) ? $decoded : [];
+}
+
+function e(?string $s): string {
+    return htmlspecialchars($s ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}

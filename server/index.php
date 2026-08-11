@@ -1,0 +1,170 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/api.php';
+require_once __DIR__ . '/admin.php';
+
+$path   = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
+/*
+ * Nur für den Dev-Server: die .htaccess-Bedingung "echte Dateien direkt
+ * ausliefern" nachbilden, damit `php -S ... index.php` sich wie Apache
+ * verhält. `return false` gibt die Anfrage an den eingebauten Static-Handler
+ * zurück. Unter Apache wirkungslos.
+ *
+ * Achtung beim lokalen Testen: der eingebaute Server beherrscht KEINE
+ * Range-Requests, er antwortet auf ein Range-Header mit 200 und der ganzen
+ * Datei. Scrubbing im Player wirkt lokal deshalb träge und lässt sich hier
+ * nicht abnehmen — das muss gegen Apache geprüft werden (siehe README).
+ */
+if (php_sapi_name() === 'cli-server' && $path !== '/index.php') {
+    $candidate = __DIR__ . $path;
+    if (is_file($candidate) && !str_ends_with($candidate, '.php')) {
+        return false;
+    }
+}
+
+/* ---------- Öffentliche API ---------- */
+
+if (preg_match('#^/api/review/([a-z0-9]{10,32})$#', $path, $m) && $method === 'GET') {
+    handle_review_get($m[1]);
+}
+
+if (preg_match('#^/api/review/([a-z0-9]{10,32})/comments$#', $path, $m) && $method === 'POST') {
+    handle_add_comment($m[1], read_json_body());
+}
+
+if (preg_match('#^/api/review/([a-z0-9]{10,32})/comments/(\d+)/done$#', $path, $m) && $method === 'POST') {
+    handle_set_done($m[1], (int)$m[2], read_json_body());
+}
+
+/* ---------- Admin-API ---------- */
+
+if ($path === '/admin/login' && $method === 'POST') {
+    handle_login(read_json_body());
+}
+
+if ($path === '/admin/logout' && $method === 'POST') {
+    require_admin();
+    handle_logout();
+}
+
+if ($path === '/admin/projects' && $method === 'GET') {
+    require_admin();
+    handle_list_projects();
+}
+
+if ($path === '/admin/projects' && $method === 'POST') {
+    require_admin();
+    require_csrf();
+    handle_create_project(read_json_body());
+}
+
+if (preg_match('#^/admin/projects/(\d+)/download$#', $path, $m) && $method === 'POST') {
+    require_admin();
+    require_csrf();
+    handle_set_download((int)$m[1], read_json_body());
+}
+
+if (preg_match('#^/admin/projects/(\d+)/delete$#', $path, $m) && $method === 'POST') {
+    require_admin();
+    require_csrf();
+    handle_delete_project((int)$m[1]);
+}
+
+if (preg_match('#^/admin/comments/(\d+)/delete$#', $path, $m) && $method === 'POST') {
+    require_admin();
+    require_csrf();
+    handle_delete_comment((int)$m[1]);
+}
+
+/* ---------- Chunked Upload ---------- */
+
+if ($path === '/admin/uploads' && $method === 'POST') {
+    require_admin();
+    require_csrf();
+    handle_upload_init(read_json_body());
+}
+
+if (preg_match('#^/admin/uploads/([a-z0-9]{10,32})$#', $path, $m) && $method === 'GET') {
+    require_admin();
+    handle_upload_status($m[1]);
+}
+
+if (preg_match('#^/admin/uploads/([a-z0-9]{10,32})/chunks/(\d+)$#', $path, $m) && $method === 'POST') {
+    require_admin();
+    require_csrf();
+    handle_upload_chunk($m[1], (int)$m[2], file_get_contents('php://input') ?: '');
+}
+
+if (preg_match('#^/admin/uploads/([a-z0-9]{10,32})/complete$#', $path, $m) && $method === 'POST') {
+    require_admin();
+    require_csrf();
+    handle_upload_complete($m[1]);
+}
+
+if (preg_match('#^/admin/uploads/([a-z0-9]{10,32})/abort$#', $path, $m) && $method === 'POST') {
+    require_admin();
+    require_csrf();
+    handle_upload_abort($m[1]);
+}
+
+/* ---------- Seiten ---------- */
+
+if ($path === '/admin' || $path === '/admin/') {
+    if (is_admin()) {
+        render_page(__DIR__ . '/views/admin.php', ['pageTitle' => 'Admin', 'csrf' => csrf_token()]);
+    } else {
+        render_page(__DIR__ . '/views/login.php', ['pageTitle' => 'Admin-Login']);
+    }
+}
+
+if (preg_match('#^/r/([a-z0-9]{10,32})$#', $path, $m)) {
+    $project = find_project($m[1]);
+    if (!$project) {
+        render_notice('Review nicht gefunden', 'Der Link ist ungültig oder das Review wurde gelöscht.', 404);
+    }
+    render_page(__DIR__ . '/views/review.php', [
+        'pageTitle' => $project['title'],
+        'slug'      => $m[1],
+        'project'   => $project,
+        // Der Betreiber sieht im Review zusätzlich Löschen-Knöpfe an den
+        // Kommentaren, so wie im Original.
+        'isAdmin'   => is_admin(),
+        'csrf'      => is_admin() ? csrf_token() : null,
+    ]);
+}
+
+if ($path === '/' || $path === '') {
+    render_notice(
+        'Kein Review ausgewählt',
+        'Bitte benutze den Link, den du von ' . config()['BRAND_NAME'] . ' erhalten hast.',
+        404
+    );
+}
+
+render_notice('Seite nicht gefunden', 'Diese Adresse gibt es hier nicht.', 404);
+
+/* ---------- Rendering ---------- */
+
+function render_page(string $view, array $vars): never {
+    extract($vars, EXTR_SKIP);
+    require __DIR__ . '/views/layout_head.php';
+    require $view;
+    require __DIR__ . '/views/layout_foot.php';
+    exit;
+}
+
+function render_notice(string $title, string $text, int $status = 200): never {
+    http_response_code($status);
+    $pageTitle   = $title;
+    $noticeTitle = $title;
+    $noticeText  = $text;
+    require __DIR__ . '/views/layout_head.php';
+    require __DIR__ . '/views/notice.php';
+    require __DIR__ . '/views/layout_foot.php';
+    exit;
+}

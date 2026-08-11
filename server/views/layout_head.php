@@ -1,0 +1,25 @@
+<?php
+/** @var string $pageTitle */
+$title = isset($pageTitle) && $pageTitle !== '' ? $pageTitle : 'Video-Review';
+?>
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Hier liegen unveröffentlichte Kundenvideos. Nichts davon gehört in einen Index. -->
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<title><?= e($title) ?> · maxlamm Review</title>
+<link rel="icon" href="/assets/logo.png" type="image/png">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="brand" href="/">
+      <img class="brand__mark" src="/assets/logo.png" alt="" width="28" height="28">
+      <span class="brand__name">maxlamm</span>
+    </a>
+    <span class="topbar__label">Video-Review</span>
+  </header>

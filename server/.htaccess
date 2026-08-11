@@ -1,0 +1,75 @@
+RewriteEngine On
+RewriteBase /
+
+# Kein Directory-Listing. Betrifft vor allem video/, wo sonst jeder, der einen
+# Review-Link hat, die Videos aller anderen Projekte auflisten könnte.
+Options -Indexes
+
+# ------------------------------------------------------------------
+# Ein Host, nicht zwei.
+#
+# /var/www/virtual/<user>/html/ ist der gemeinsame Fallback-DocumentRoot.
+# Dieses Verzeichnis ist damit potenziell auch unter maxlamm.de/review und
+# sicher unter <host>.uberspace.de/review erreichbar. Zwei Hosts bedeuten
+# zwei Session-Cookies und uneindeutige Kundenlinks, deshalb kanonisieren.
+# ------------------------------------------------------------------
+RewriteCond %{HTTP_HOST} !^review\.maxlamm\.de$ [NC]
+RewriteRule ^(.*)$ https://review.maxlamm.de/$1 [R=301,L]
+
+# config.php enthält Passwort-Hash und Server-Secret. Sie gibt zwar nur ein
+# Array zurück und druckt nichts, aber verlassen wir uns nicht darauf.
+<Files "config.php">
+    Require all denied
+</Files>
+
+# Jede weitere .php-Datei hier ist ein Include, kein Einstiegspunkt. Ohne diese
+# Regeln führt Apache sie direkt aus (200 mit leerem Body, weil sie nur
+# Funktionen definieren). Nur index.php darf angefordert werden.
+RewriteRule ^(db|auth|api|admin|config)\.php$ - [R=404,L]
+RewriteRule ^(views|tests)/ - [R=404,L]
+
+# Dateien/Ordner mit führendem Punkt sind Upload-Interna (.upload.json,
+# .chunks/<index>) — rohe, noch unbenannte Stück-Dateien während ein
+# Browser-Upload läuft. Kein Geheimnis, aber kein Grund, sie auflistbar
+# oder direkt abrufbar zu lassen.
+RewriteRule (^|/)\. - [F,L]
+
+<IfModule mod_headers.c>
+    # Unveröffentlichte Kundenvideos gehören nicht in einen Index.
+    <FilesMatch "\.(mp4|webm|mov|m4v)$">
+        Header set X-Robots-Tag "noindex, nofollow, noarchive"
+    </FilesMatch>
+    # Schriften und JS/CSS tragen keine Nutzdaten, dürfen lange liegen bleiben.
+    <FilesMatch "\.(woff2|png)$">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </FilesMatch>
+</IfModule>
+
+# ------------------------------------------------------------------
+# Front-Controller.
+#
+# Der REQUEST_URI-Ausschluss ist tragend, keine Dekoration. Uberspace reicht
+# .php per `proxy:fcgi://` an PHP-FPM; dabei bekommt %{REQUEST_FILENAME} beim
+# internen Redirect ein "proxy:"-Präfix. Der !-f-Test schlägt dann für
+# index.php selbst fehl, die Regel feuert erneut, und Apache bricht mit
+# AH00124 ab ("exceeded the limit of 10 internal redirects") — ein 500 auf
+# jeder dynamischen Route. Statische Dateien erreichen FPM nie und sind
+# unauffällig, was den Fehler wie einen PHP-Bug aussehen lässt. REQUEST_URI
+# trägt kein solches Präfix und bricht die Schleife.
+#
+# Die !-f-Bedingung ist zugleich der Grund, warum video/ funktioniert: echte
+# Dateien liefert Apache direkt aus, samt Range-Requests, ohne die im
+# HTML5-Player kein Scrubbing möglich wäre.
+#
+# Bewusst OHNE !-d-Bedingung: Für die Startseite "/" ist REQUEST_FILENAME
+# das DocumentRoot selbst, also ein Verzeichnis — ein zusätzliches !-d hätte
+# genau diese eine Anfrage aus der Weiterleitung herausgenommen und Apache
+# in seine eigene, unmarkierte 404-Seite laufen lassen, statt in index.php,
+# das dort "Kein Review ausgewählt" anzeigen soll. Da Options -Indexes
+# ohnehin jedes Auflisten verbietet, gibt es für andere echte Verzeichnisse
+# (assets/, video/<token>/) ohne Dateinamen auch keinen Grund, sie
+# anders zu behandeln als jede andere unbekannte Route.
+# ------------------------------------------------------------------
+RewriteCond %{REQUEST_URI} !^/index\.php$
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^(.*)$ index.php [QSA,L]
