@@ -1,15 +1,40 @@
 <?php
 declare(strict_types=1);
 
+/** Bunny-Schlüssel, ohne die nichts läuft. */
+const REQUIRED_BUNNY_KEYS = ['BUNNY_LIBRARY_ID', 'BUNNY_API_KEY', 'BUNNY_CDN_HOST', 'BUNNY_TOKEN_KEY'];
+
+/** Liefert die Schlüssel, die fehlen oder noch den Platzhalter aus config.sample.php tragen. */
+function config_missing_keys(array $cfg): array {
+    $missing = [];
+    foreach (REQUIRED_BUNNY_KEYS as $key) {
+        $value = (string)($cfg[$key] ?? '');
+        if ($value === '' || str_starts_with($value, 'HIER_')) {
+            $missing[] = $key;
+        }
+    }
+    return $missing;
+}
+
 function config(): array {
     static $cfg = null;
     if ($cfg === null) {
-        $path = __DIR__ . '/config.php';
+        // REVIEW_CONFIG gibt es nur für die lokalen Tests (tests/config.test.php).
+        // Auf dem Server ist die Variable nicht gesetzt.
+        $path = getenv('REVIEW_CONFIG') ?: __DIR__ . '/config.php';
         if (!file_exists($path)) {
             http_response_code(500);
             die('config.php fehlt. config.sample.php kopieren und ausfüllen.');
         }
         $cfg = require $path;
+        $missing = config_missing_keys($cfg);
+        if ($missing) {
+            http_response_code(500);
+            die('config.php: es fehlt ' . implode(', ', $missing) . '. Siehe config.sample.php.');
+        }
+        $cfg['VIDEO_URL_TTL']      ??= 6 * 3600;
+        $cfg['BUNNY_API_BASE']     ??= 'https://video.bunnycdn.com';
+        $cfg['BUNNY_TUS_ENDPOINT'] ??= 'https://video.bunnycdn.com/tusupload';
     }
     return $cfg;
 }

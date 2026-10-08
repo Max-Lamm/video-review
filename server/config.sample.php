@@ -34,10 +34,17 @@ return [
     // Wird dem Kunden angezeigt, wenn er ohne gültigen Link ankommt.
     'BRAND_NAME' => 'maxlamm',
 
-    // Obergrenze für einen Browser-Upload. Uberspace: 10 GB Speicher
-    // inklusive, +10 GB für 3 €/Monat bis 100 GB (siehe README, Abschnitt
-    // "Ein Video bereitstellen"). 5 GB lässt genug Platz für mehrere
-    // parallele Reviews, ohne dass ein einzelner Upload das Kontingent
-    // im Alleingang sprengt.
-    'MAX_UPLOAD_BYTES' => 5 * 1024 * 1024 * 1024,
+    // Bunny Stream. Alle vier Werte stehen im Bunny-Dashboard:
+    //   Library-ID und API-Key: Stream → Library → API
+    //   CDN-Host: Stream → Library → API → „CDN Hostname" (vz-….b-cdn.net)
+    //   Token-Key: Stream → Library → Security → „Token Authentication Key"
+    // Der API-Key bleibt auf dem Server. Er darf nie im Browser landen.
+    'BUNNY_LIBRARY_ID' => 'HIER_LIBRARY_ID_EINTRAGEN',
+    'BUNNY_API_KEY'    => 'HIER_API_KEY_EINTRAGEN',
+    'BUNNY_CDN_HOST'   => 'HIER_CDN_HOST_EINTRAGEN',
+    'BUNNY_TOKEN_KEY'  => 'HIER_TOKEN_KEY_EINTRAGEN',
+
+    // Gültigkeit signierter Video-URLs in Sekunden. Für den Test der stillen
+    // Erneuerung kurz auf 60 setzen.
+    'VIDEO_URL_TTL' => 6 * 3600,
 ];
