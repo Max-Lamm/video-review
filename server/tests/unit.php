@@ -69,6 +69,14 @@ check('gültige GUID', true, bunny_valid_guid('0f2d7c1e-1111-2222-3333-444455556
 check('Großbuchstaben', false, bunny_valid_guid('0F2D7C1E-1111-2222-3333-444455556666'));
 check('Pfad-Trick', false, bunny_valid_guid('../videos'));
 
+echo "\nSchema-Prüfung\n";
+$old = new SQLite3(':memory:');
+$old->exec('CREATE TABLE projects (id INTEGER PRIMARY KEY, slug TEXT, title TEXT, video_url TEXT, allow_download INTEGER, created_at TEXT)');
+check('alte Datenbank erkannt', true, str_contains((string)db_schema_problem($old), 'alte Datenbank'));
+$new = new SQLite3(':memory:');
+$new->exec('CREATE TABLE projects (id INTEGER PRIMARY KEY, bunny_guid TEXT)');
+check('neue Datenbank in Ordnung', null, db_schema_problem($new));
+
 // --- weitere Tests hier einfügen ---
 
 echo "\n$pass bestanden, $fail fehlgeschlagen\n";

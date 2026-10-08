@@ -39,6 +39,23 @@ function config(): array {
     return $cfg;
 }
 
+/**
+ * Prüft, ob die Datenbank zum Bunny-Schema passt. CREATE TABLE IF NOT EXISTS
+ * überspringt eine vorhandene alte Tabelle still. Zeigt DB_PATH nach dem
+ * Umstieg noch auf die alte Datei, käme es sonst zu 500ern beim Anlegen und
+ * zu Reviews ohne Passwortprüfung.
+ */
+function db_schema_problem(SQLite3 $conn): ?string {
+    $res = $conn->query('PRAGMA table_info(projects)');
+    while ($col = $res->fetchArray(SQLITE3_ASSOC)) {
+        if ($col['name'] === 'bunny_guid') {
+            return null;
+        }
+    }
+    return 'DB_PATH zeigt auf die alte Datenbank aus der Zeit vor Bunny. '
+        . 'In config.php einen neuen Pfad setzen, z. B. review-bunny.sqlite (siehe README).';
+}
+
 function db(): SQLite3 {
     static $conn = null;
     if ($conn === null) {
@@ -82,6 +99,11 @@ function db(): SQLite3 {
                 created_at TEXT NOT NULL
             );
         ');
+        $problem = db_schema_problem($conn);
+        if ($problem !== null) {
+            http_response_code(500);
+            die($problem);
+        }
         $conn->exec('CREATE INDEX IF NOT EXISTS comments_project_idx ON comments(project_id);');
         $conn->exec('
             CREATE TABLE IF NOT EXISTS rate_limit (

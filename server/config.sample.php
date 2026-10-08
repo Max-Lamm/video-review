@@ -22,7 +22,7 @@ return [
     // Fallback-Baum wie html/review/ selbst — der DocumentRoot-Fehler von
     // oben, nur eine Ebene weiter. Stattdessen:
     //   'DATA_DIR' => '/home/<user>/review-data',
-    //   'DB_PATH'  => '/home/<user>/review-data/review.sqlite',
+    //   'DB_PATH'  => '/home/<user>/review-data/review-bunny.sqlite',
     'DATA_DIR' => dirname(__DIR__) . '/review-data',
     'DB_PATH'  => dirname(__DIR__) . '/review-data/review.sqlite',
 

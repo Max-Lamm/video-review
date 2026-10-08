@@ -83,7 +83,7 @@ In `config.php` eintragen:
 
   ```php
   'DATA_DIR' => '/home/<user>/review-data',
-  'DB_PATH'  => '/home/<user>/review-data/review.sqlite',
+  'DB_PATH'  => '/home/<user>/review-data/review-bunny.sqlite',
   ```
 
   `config.sample.php` liefert hier standardmäßig `dirname(__DIR__) . '/review-data'`
@@ -100,7 +100,7 @@ Gegenprüfen nach dem Eintragen:
 
 ```sh
 php -r "var_dump((require 'config.php')['DB_PATH']);"
-# muss /home/<user>/review-data/review.sqlite ausgeben, nichts mit /html/ darin
+# muss /home/<user>/review-data/review-bunny.sqlite ausgeben, nichts mit /html/ darin
 ```
 
 ## Bunny einrichten (einmalig)
