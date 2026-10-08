@@ -205,3 +205,44 @@ function handle_video_url(string $slug): never {
     }
     json_out(['url' => bunny_signed_playlist($p['bunny_guid'])]);
 }
+
+/**
+ * GET /api/review/<slug>/download
+ *
+ * Der Browser navigiert hierher, deshalb Hinweisseiten statt JSON. Bei Erfolg
+ * eine Weiterleitung auf eine signierte Bunny-URL, die 10 Minuten gilt. Die
+ * Datei läuft nicht über diesen Server und nicht durch den Arbeitsspeicher
+ * des Browsers.
+ */
+function handle_download(string $slug): never {
+    $p = find_project($slug);
+    if (!$p) {
+        render_notice('Review nicht gefunden', 'Der Link ist ungültig oder das Review wurde gelöscht.', 404);
+    }
+    if (!has_review_access($p)) {
+        render_notice('Passwort erforderlich', 'Bitte öffne zuerst den Review-Link und gib das Passwort ein.', 403);
+    }
+    if ($p['download'] === 'off') {
+        render_notice('Download nicht freigegeben', 'Für dieses Review ist kein Download vorgesehen.', 404);
+    }
+    $p = refresh_video_status($p);
+    if ($p['video_status'] !== 'ready') {
+        render_notice('Noch nicht bereit', 'Das Video wird noch verarbeitet. Bitte versuche es später erneut.', 409);
+    }
+
+    $file = 'original';
+    if ($p['download'] === 'mp4') {
+        try {
+            $info = bunny_video_info($p['bunny_guid']);
+        } catch (BunnyError $e) {
+            render_notice('Download gerade nicht möglich', 'Bitte versuche es in ein paar Minuten erneut.', 502);
+        }
+        if ($info['mp4_height'] === null) {
+            render_notice('Noch nicht bereit', 'Die Ansichtskopie wird noch erzeugt. Bitte versuche es später erneut.', 409);
+        }
+        $file = 'play_' . $info['mp4_height'] . 'p.mp4';
+    }
+
+    header('Location: ' . bunny_signed_file($p['bunny_guid'], $file, 600), true, 302);
+    exit;
+}

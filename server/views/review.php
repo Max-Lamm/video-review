@@ -21,6 +21,11 @@
         <div class="composer__row">
           <button class="btn" id="add-at">Kommentar an aktueller Stelle</button>
           <button class="btn btn--quiet" id="add-general">Allgemeiner Kommentar</button>
+          <?php if ($project['download'] !== 'off'): ?>
+            <a class="btn btn--quiet composer__dl" href="/api/review/<?= e($slug) ?>/download">
+              <?= $project['download'] === 'original' ? 'Original herunterladen' : 'Video herunterladen' ?>
+            </a>
+          <?php endif; ?>
         </div>
 
         <div class="composer__form" id="form" hidden>

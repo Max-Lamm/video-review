@@ -175,6 +175,7 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     check "Admin braucht kein Passwort" 200 "$(auth_code "$BASE/api/review/$SLUG4")"
     check "Review ohne Passwort ist offen" 200 "$(code "$BASE/api/review/$SLUG1")"
     check "Video-URL ohne Passwort" 403 "$(code "$BASE/api/review/$SLUG4/video-url")"
+    check "Download ohne Passwort" 403 "$(code "$BASE/api/review/$SLUG4/download")"
     # --- weitere Passwort-Tests hier einfügen ---
     rm -f "$CJAR"
     auth_code -X POST "$BASE/admin/projects/$ID4/delete" > /dev/null
@@ -203,6 +204,20 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     fake_status "$GUID6" '{"status":5}'
     check "Seite bei Encoding-Fehler" 1 "$(curl -s "$BASE/r/$SLUG6" | grep -c '<h1>Video nicht verfügbar')"
     auth_code -X POST "$BASE/admin/projects/$ID6/delete" > /dev/null
+
+    echo
+    echo "Download"
+    redirect() { curl -s -o /dev/null -w '%{redirect_url}' "$@"; }
+    fake_status "$GUID1" '{"status":4,"hasMP4Fallback":true,"availableResolutions":"360p,720p,1080p,2160p"}'
+    check "MP4 leitet weiter" 302 "$(code "$BASE/api/review/$SLUG1/download")"
+    check "MP4 höchstens 1080p" 1 "$(redirect "$BASE/api/review/$SLUG1/download" | grep -c "/$GUID1/play_1080p.mp4?token=HS256-")"
+    fake_status "$GUID1" '{"hasMP4Fallback":false}'
+    check "MP4 noch nicht erzeugt" 409 "$(code "$BASE/api/review/$SLUG1/download")"
+    auth_code -X POST -H 'Content-Type: application/json' -d '{"download":"original"}' "$BASE/admin/projects/$ID1/download" > /dev/null
+    check "Original leitet weiter" 1 "$(redirect "$BASE/api/review/$SLUG1/download" | grep -c "/$GUID1/original?token=HS256-")"
+    check "Download aus" 404 "$(code "$BASE/api/review/$SLUG5/download")"
+    check "Seite zeigt Download-Link" 1 "$(curl -s "$BASE/r/$SLUG1" | grep -c "/api/review/$SLUG1/download")"
+    check "Seite ohne Download-Link" 0 "$(curl -s "$BASE/r/$SLUG5" | grep -c "/download")"
 
     # --- weitere angemeldete Tests hier einfügen ---
 

@@ -50,6 +50,10 @@ if (preg_match('#^/api/review/([a-z0-9]{10,32})/video-url$#', $path, $m) && $met
     handle_video_url($m[1]);
 }
 
+if (preg_match('#^/api/review/([a-z0-9]{10,32})/download$#', $path, $m) && $method === 'GET') {
+    handle_download($m[1]);
+}
+
 /* ---------- Admin-API ---------- */
 
 if ($path === '/admin/login' && $method === 'POST') {
