@@ -195,6 +195,9 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     VURL="$(curl -s "$BASE/api/review/$SLUG5/video-url" | jfield url)"
     check "Video-URL mit Verzeichnis-Token" 1 "$(echo "$VURL" | grep -c "token_path=%2F$GUID5%2F")"
     check "Video-URL zeigt auf Playlist" 1 "$(echo "$VURL" | grep -c "/$GUID5/playlist.m3u8$")"
+    # Safari meldet keinen 403, die Seite erneuert deshalb vor dem Ablauf und braucht die Gültigkeit.
+    check "Video-URL mit Gültigkeit" 21600 "$(curl -s "$BASE/api/review/$SLUG5/video-url" | jfield ttl)"
+    check "Seite mit Gültigkeit" 1 "$(curl -s "$BASE/r/$SLUG5" | grep -c '"videoTtl":21600')"
 
     P6="$(create_project '{"title":"smoke-fail","download":"off"}')"
     ID6="$(echo "$P6" | jfield id)"

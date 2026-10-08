@@ -139,6 +139,7 @@ if (preg_match('#^/r/([a-z0-9]{10,32})$#', $path, $m)) {
         'slug'      => $m[1],
         'project'   => $project,
         'videoUrl'  => bunny_signed_playlist($project['bunny_guid']),
+        'videoTtl'  => (int)config()['VIDEO_URL_TTL'],
         // Der Betreiber sieht im Review zusätzlich Löschen-Knöpfe an den
         // Kommentaren, so wie im Original.
         'isAdmin'   => is_admin(),

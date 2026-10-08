@@ -21,6 +21,8 @@
     nativeHls: false,
     refreshing: false,
     lastRefreshAt: 0,
+    renewAt: 0,                  // nur Safari: Zeitpunkt der vorzeitigen Erneuerung
+    renewTimer: null,
     currentTime: 0,
     duration: 0,
     composerTime: null,          // null = allgemeiner Kommentar ohne Zeitstempel
@@ -146,11 +148,12 @@
 
   // Signierte URL abgelaufen: neue holen und an derselben Stelle weiter.
   // Ein zweiter Fehler innerhalb von 30 Sekunden heißt, dass es nicht am
-  // Ablauf liegt. Dann eine Meldung statt einer Endlosschleife.
-  function refreshSource() {
+  // Ablauf liegt. Dann eine Meldung statt einer Endlosschleife. Die
+  // vorzeitige Erneuerung (proactive) ist kein Fehler und zählt nicht dazu.
+  function refreshSource(proactive) {
     if (state.refreshing) return;
     var now = Date.now();
-    if (now - state.lastRefreshAt < 30000) {
+    if (!proactive && now - state.lastRefreshAt < 30000) {
       showPlayerError();
       return;
     }
@@ -160,9 +163,31 @@
     var at = v.currentTime || 0;
     var wasPlaying = !v.paused;
     api("/api/review/" + BOOT.slug + "/video-url")
-      .then(function (d) { attachSource(d.url, at, wasPlaying); })
+      .then(function (d) {
+        attachSource(d.url, at, wasPlaying);
+        scheduleRenewal(d.ttl);
+      })
       .catch(showPlayerError)
       .finally(function () { state.refreshing = false; });
+  }
+
+  // Safari spielt HLS selbst und bleibt bei einem 403 auf ein Segment still
+  // stehen, ohne error-Ereignis (Live-Test 2026-10-09: Sprung zu einem
+  // Kommentar außerhalb des Puffers hing). Deshalb erneuert die Seite dort
+  // vor dem Ablauf, nach 80 % der Gültigkeit. Die Gültigkeit kommt vom
+  // Server, nicht aus der URL, damit eine falsch gestellte Uhr nicht stört.
+  function scheduleRenewal(ttl) {
+    if (!state.nativeHls || !ttl) return;
+    clearTimeout(state.renewTimer);
+    var ms = ttl * 1000 * 0.8;
+    state.renewAt = Date.now() + ms;
+    state.renewTimer = setTimeout(function () { refreshSource(true); }, ms);
+  }
+
+  // iOS hält Timer im Hintergrund an. Vor Play und Sprung deshalb selbst
+  // prüfen, ob die Erneuerung schon fällig war.
+  function renewIfDue() {
+    if (state.nativeHls && state.renewAt && Date.now() >= state.renewAt) refreshSource(true);
   }
 
   function initPlayer() {
@@ -190,7 +215,10 @@
       v.addEventListener("error", function () {
         if (v.error && (v.error.code === 2 || v.error.code === 4)) refreshSource();
       });
+      v.addEventListener("play", renewIfDue);
+      v.addEventListener("seeking", renewIfDue);
       attachSource(BOOT.videoUrl, null, false);
+      scheduleRenewal(BOOT.videoTtl);
       return;
     }
     loadHlsScript().then(function () {

@@ -203,7 +203,7 @@ function handle_video_url(string $slug): never {
     if ($p['video_status'] !== 'ready') {
         json_fail(409, 'Das Video ist noch nicht fertig.');
     }
-    json_out(['url' => bunny_signed_playlist($p['bunny_guid'])]);
+    json_out(['url' => bunny_signed_playlist($p['bunny_guid']), 'ttl' => (int)config()['VIDEO_URL_TTL']]);
 }
 
 /**
