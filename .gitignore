@@ -1,9 +1,6 @@
 # Enthält Passwort-Hash und Server-Secret, gehört nie ins Repo.
 server/config.php
 
-# Alte Kundenvideos aus der Zeit vor Bunny, nur noch auf dem Server.
-server/video/
-
 # Lokale Testdaten
 review-data/
 *.sqlite

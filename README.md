@@ -142,8 +142,7 @@ während die Seite offen ist, holt der Player still eine neue.
 ./deploy.sh
 ```
 
-`--exclude config.php` ist nicht optional. `--exclude video/` bleibt, bis die
-alten Videos vom Server gelöscht sind.
+`--exclude config.php` ist nicht optional.
 
 ## Lokal entwickeln
 
