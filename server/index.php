@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/bunny.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/api.php';
 require_once __DIR__ . '/admin.php';
@@ -63,6 +64,17 @@ if ($path === '/admin/projects' && $method === 'POST') {
     handle_create_project(read_json_body());
 }
 
+if (preg_match('#^/admin/projects/(\d+)/upload-signature$#', $path, $m) && $method === 'GET') {
+    require_admin();
+    handle_upload_signature((int)$m[1]);
+}
+
+if (preg_match('#^/admin/projects/(\d+)/uploaded$#', $path, $m) && $method === 'POST') {
+    require_admin();
+    require_csrf();
+    handle_mark_uploaded((int)$m[1]);
+}
+
 if (preg_match('#^/admin/projects/(\d+)/download$#', $path, $m) && $method === 'POST') {
     require_admin();
     require_csrf();
@@ -79,37 +91,6 @@ if (preg_match('#^/admin/comments/(\d+)/delete$#', $path, $m) && $method === 'PO
     require_admin();
     require_csrf();
     handle_delete_comment((int)$m[1]);
-}
-
-/* ---------- Chunked Upload ---------- */
-
-if ($path === '/admin/uploads' && $method === 'POST') {
-    require_admin();
-    require_csrf();
-    handle_upload_init(read_json_body());
-}
-
-if (preg_match('#^/admin/uploads/([a-z0-9]{10,32})$#', $path, $m) && $method === 'GET') {
-    require_admin();
-    handle_upload_status($m[1]);
-}
-
-if (preg_match('#^/admin/uploads/([a-z0-9]{10,32})/chunks/(\d+)$#', $path, $m) && $method === 'POST') {
-    require_admin();
-    require_csrf();
-    handle_upload_chunk($m[1], (int)$m[2], file_get_contents('php://input') ?: '');
-}
-
-if (preg_match('#^/admin/uploads/([a-z0-9]{10,32})/complete$#', $path, $m) && $method === 'POST') {
-    require_admin();
-    require_csrf();
-    handle_upload_complete($m[1]);
-}
-
-if (preg_match('#^/admin/uploads/([a-z0-9]{10,32})/abort$#', $path, $m) && $method === 'POST') {
-    require_admin();
-    require_csrf();
-    handle_upload_abort($m[1]);
 }
 
 /* ---------- Seiten ---------- */

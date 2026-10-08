@@ -25,7 +25,7 @@ RewriteRule ^(.*)$ https://review.maxlamm.de/$1 [R=301,L]
 # Jede weitere .php-Datei hier ist ein Include, kein Einstiegspunkt. Ohne diese
 # Regeln führt Apache sie direkt aus (200 mit leerem Body, weil sie nur
 # Funktionen definieren). Nur index.php darf angefordert werden.
-RewriteRule ^(db|auth|api|admin|config)\.php$ - [R=404,L]
+RewriteRule ^(db|auth|api|admin|bunny|config)\.php$ - [R=404,L]
 RewriteRule ^(views|tests)/ - [R=404,L]
 
 # Dateien/Ordner mit führendem Punkt sind Upload-Interna (.upload.json,

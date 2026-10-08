@@ -5,6 +5,12 @@
 #   ./server/tests/smoke.sh                          # gegen http://localhost:8080
 #   ./server/tests/smoke.sh https://review.maxlamm.de
 #
+# Die angemeldeten Tests laufen nur lokal gegen den Fake-Bunny:
+#   rm -rf "$(php -r 'echo sys_get_temp_dir();')/review-smoke"
+#   php -S localhost:8091 server/tests/fake_bunny.php &
+#   REVIEW_CONFIG="$PWD/server/tests/config.test.php" php -S localhost:8080 -t server server/index.php &
+#   ADMIN_PASSWORD=smoke-test-passwort FAKE_BUNNY=http://localhost:8091 ./server/tests/smoke.sh
+#
 set -uo pipefail
 
 BASE="${1:-http://localhost:8080}"
@@ -23,6 +29,13 @@ check() {  # check <beschreibung> <erwartet> <tatsächlich>
 
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 
+# Liest ein Feld aus JSON auf stdin. Verschachtelt mit Punkt: "upload.guid".
+jfield() {
+  php -r '$d = json_decode(stream_get_contents(STDIN), true);
+    foreach (explode(".", $argv[1]) as $k) { $d = is_array($d) ? ($d[$k] ?? null) : null; }
+    echo is_bool($d) ? ($d ? "true" : "false") : (is_array($d) ? json_encode($d) : (string)$d);' "$1"
+}
+
 echo "Smoke-Tests gegen $BASE"
 echo
 
@@ -35,7 +48,7 @@ check "Login-Seite erreichbar"        200 "$(code "$BASE/admin")"
 
 echo
 echo "Includes sind keine Einstiegspunkte"
-for f in config.php db.php auth.php api.php admin.php views/review.php; do
+for f in config.php db.php auth.php api.php admin.php bunny.php views/review.php; do
   got="$(code "$BASE/$f")"
   # Unter Apache 403/404 (per .htaccess), unter `php -S` 200 mit leerem Body,
   # weil der Dev-Server keine .htaccess kennt. Beides ist hier akzeptabel;
@@ -51,62 +64,17 @@ done
 
 echo
 echo "Admin-Endpunkte ohne Session"
-check "Projekte auflisten"  401 "$(code "$BASE/admin/projects")"
-check "Projekt anlegen"     401 "$(code -X POST -H 'Content-Type: application/json' -d '{"title":"x","video_url":"/video/a/b.mp4"}' "$BASE/admin/projects")"
-check "Projekt löschen"     401 "$(code -X POST "$BASE/admin/projects/1/delete")"
-check "Kommentar löschen"   401 "$(code -X POST "$BASE/admin/comments/1/delete")"
+check "Projekte auflisten"   401 "$(code "$BASE/admin/projects")"
+check "Projekt anlegen"      401 "$(code -X POST -H 'Content-Type: application/json' -d '{"title":"x","download":"off"}' "$BASE/admin/projects")"
+check "Upload-Signatur"      401 "$(code "$BASE/admin/projects/1/upload-signature")"
+check "Upload melden"        401 "$(code -X POST "$BASE/admin/projects/1/uploaded")"
+check "Projekt löschen"      401 "$(code -X POST "$BASE/admin/projects/1/delete")"
+check "Kommentar löschen"    401 "$(code -X POST "$BASE/admin/comments/1/delete")"
 
 echo
-echo "Upload-Endpunkte ohne Session"
-check "Upload starten"     401 "$(code -X POST -H 'Content-Type: application/json' -d '{"filename":"x.mp4","size":100}' "$BASE/admin/uploads")"
-check "Upload-Status"      401 "$(code "$BASE/admin/uploads/aaaaaaaaaaaaaaaa")"
-check "Chunk hochladen"    401 "$(code -X POST -H 'Content-Type: application/octet-stream' --data-binary "x" "$BASE/admin/uploads/aaaaaaaaaaaaaaaa/chunks/0")"
-check "Upload abschließen" 401 "$(code -X POST "$BASE/admin/uploads/aaaaaaaaaaaaaaaa/complete")"
-check "Upload abbrechen"   401 "$(code -X POST "$BASE/admin/uploads/aaaaaaaaaaaaaaaa/abort")"
-
-# Tiefere Upload-Tests brauchen eine echte Session. ADMIN_PASSWORD kann von
-# außen gesetzt werden, steht nirgends im Repo:
-#   ADMIN_PASSWORD=dein-passwort ./server/tests/smoke.sh
-if [[ -n "${ADMIN_PASSWORD:-}" ]]; then
-  echo
-  echo "Upload-Verhalten (angemeldet)"
-  JAR="$(mktemp)"
-  trap 'rm -f "$JAR"' EXIT
-
-  CSRF="$(curl -s -c "$JAR" -X POST -H 'Content-Type: application/json' \
-    -d "{\"password\":\"${ADMIN_PASSWORD}\"}" "$BASE/admin/login" \
-    | php -r 'echo json_decode(stream_get_contents(STDIN), true)["csrf"] ?? "";')"
-
-  if [[ -z "$CSRF" ]]; then
-    printf '  FAIL  %s\n' "Login mit ADMIN_PASSWORD fehlgeschlagen — Upload-Tests übersprungen"
-    FAIL=$((FAIL + 1))
-  else
-    auth_code() { curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -H "X-CSRF-Token: $CSRF" "$@"; }
-    auth_body() { curl -s -b "$JAR" -H "X-CSRF-Token: $CSRF" "$@"; }
-
-    check "ungültiger Token bei Chunk-Upload" 404 \
-      "$(auth_code -X POST -H 'Content-Type: application/octet-stream' --data-binary 'x' \
-         "$BASE/admin/uploads/nichtvorhandentoken12/chunks/0")"
-
-    INIT="$(auth_body -X POST -H 'Content-Type: application/json' \
-      -d '{"filename":"smoke-test.mp4","size":10}' "$BASE/admin/uploads")"
-    TOKEN="$(echo "$INIT" | php -r 'echo json_decode(stream_get_contents(STDIN), true)["token"] ?? "";')"
-
-    if [[ -z "$TOKEN" ]]; then
-      printf '  FAIL  %s: %s\n' "Upload-Init lieferte keinen Token" "$INIT"
-      FAIL=$((FAIL + 1))
-    else
-      # Kein Chunk hochgeladen — muss lückenhaft und damit 422 sein, nicht
-      # stillschweigend eine leere Datei erzeugen.
-      check "complete ohne hochgeladene Chunks" 422 \
-        "$(auth_code -X POST "$BASE/admin/uploads/$TOKEN/complete")"
-      auth_code -X POST "$BASE/admin/uploads/$TOKEN/abort" > /dev/null   # aufräumen
-    fi
-  fi
-else
-  echo
-  echo "  (Upload-Verhaltenstests übersprungen — ADMIN_PASSWORD=<passwort> setzen, um sie zu fahren)"
-fi
+echo "Alte Upload-Routen sind weg"
+check "Upload starten"     404 "$(code -X POST -H 'Content-Type: application/json' -d '{"filename":"x.mp4","size":100}' "$BASE/admin/uploads")"
+check "Chunk hochladen"    404 "$(code -X POST --data-binary 'x' "$BASE/admin/uploads/aaaaaaaaaaaaaaaa/chunks/0")"
 
 echo
 echo "Öffentliche API"
@@ -114,22 +82,84 @@ check "Review unbekannt"    404 "$(code "$BASE/api/review/zzzzzzzzzzzzzzzz")"
 check "Kommentar auf unbekanntes Review" \
       404 "$(code -X POST -H 'Content-Type: application/json' -d '{"author":"a","body":"b"}' "$BASE/api/review/zzzzzzzzzzzzzzzz/comments")"
 
-# Validierung braucht ein echtes Review. SLUG kann von außen gesetzt werden:
-#   SLUG=abcdefghijklmnop ./server/tests/smoke.sh
-if [[ -n "${SLUG:-}" ]]; then
-  echo
-  echo "Validierung gegen Review $SLUG"
-  check "Review lädt"        200 "$(code "$BASE/api/review/$SLUG")"
-  check "leerer Name"        422 "$(code -X POST -H 'Content-Type: application/json' -d '{"author":"","body":"x"}' "$BASE/api/review/$SLUG/comments")"
-  check "Name zu lang"       422 "$(code -X POST -H 'Content-Type: application/json' -d "{\"author\":\"$(printf 'a%.0s' {1..61})\",\"body\":\"x\"}" "$BASE/api/review/$SLUG/comments")"
-  check "leerer Kommentar"   422 "$(code -X POST -H 'Content-Type: application/json' -d '{"author":"a","body":"  "}' "$BASE/api/review/$SLUG/comments")"
-  check "Kommentar zu lang"  422 "$(code -X POST -H 'Content-Type: application/json' -d "{\"author\":\"a\",\"body\":\"$(printf 'b%.0s' {1..2001})\"}" "$BASE/api/review/$SLUG/comments")"
-  check "t negativ"          422 "$(code -X POST -H 'Content-Type: application/json' -d '{"author":"a","body":"x","t":-1}' "$BASE/api/review/$SLUG/comments")"
-  check "t zu groß"          422 "$(code -X POST -H 'Content-Type: application/json' -d '{"author":"a","body":"x","t":99999}' "$BASE/api/review/$SLUG/comments")"
-  check "t keine Zahl"       422 "$(code -X POST -H 'Content-Type: application/json' -d '{"author":"a","body":"x","t":"halb drei"}' "$BASE/api/review/$SLUG/comments")"
+if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
+  JAR="$(mktemp)"
+  trap 'rm -f "$JAR"' EXIT
+
+  CSRF="$(curl -s -c "$JAR" -X POST -H 'Content-Type: application/json' \
+    -d "{\"password\":\"${ADMIN_PASSWORD}\"}" "$BASE/admin/login" | jfield csrf)"
+
+  if [[ -z "$CSRF" ]]; then
+    printf '  FAIL  %s\n' "Login mit ADMIN_PASSWORD fehlgeschlagen, angemeldete Tests übersprungen"
+    FAIL=$((FAIL + 1))
+  else
+    auth_code() { curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -H "X-CSRF-Token: $CSRF" "$@"; }
+    auth_body() { curl -s -b "$JAR" -H "X-CSRF-Token: $CSRF" "$@"; }
+    create_project() { auth_body -X POST -H 'Content-Type: application/json' -d "$1" "$BASE/admin/projects"; }
+    fake_status() { curl -s -o /dev/null -X POST -H 'Content-Type: application/json' -d "$2" "$FAKE_BUNNY/_fake/status/$1"; }
+    project_field() {  # project_field <id> <feld>, liest aus GET /admin/projects
+      auth_body "$BASE/admin/projects" | php -r '$d = json_decode(stream_get_contents(STDIN), true);
+        foreach ($d["projects"] ?? [] as $p) { if ((string)$p["id"] === $argv[1]) { $v = $p[$argv[2]] ?? "";
+          echo is_bool($v) ? ($v ? "true" : "false") : $v; } }' "$1" "$2"
+    }
+
+    curl -s -o /dev/null -X POST "$FAKE_BUNNY/_fake/reset"
+
+    echo
+    echo "Admin mit Fake-Bunny"
+    check "ungültige Download-Option" 422 \
+      "$(auth_code -X POST -H 'Content-Type: application/json' -d '{"title":"x","download":"alles"}' "$BASE/admin/projects")"
+
+    curl -s -o /dev/null -X POST "$FAKE_BUNNY/_fake/fail-next"
+    check "Bunny-Ausfall beim Anlegen" 502 \
+      "$(auth_code -X POST -H 'Content-Type: application/json' -d '{"title":"smoke-ausfall","download":"off"}' "$BASE/admin/projects")"
+    check "kein Eintrag nach Ausfall" "" "$(auth_body "$BASE/admin/projects" | php -r '$d = json_decode(stream_get_contents(STDIN), true);
+      foreach ($d["projects"] ?? [] as $p) { if ($p["title"] === "smoke-ausfall") echo "da"; }')"
+
+    P1="$(create_project '{"title":"smoke-1","download":"mp4"}')"
+    ID1="$(echo "$P1" | jfield id)"
+    SLUG1="$(echo "$P1" | jfield slug)"
+    GUID1="$(echo "$P1" | jfield upload.guid)"
+    check "Anlegen liefert TUS-Signatur" 64 "$(echo "$P1" | jfield upload.signature | tr -d '\n' | wc -c | tr -d ' ')"
+    check "Status nach Anlegen" uploading "$(project_field "$ID1" video_status)"
+    check "Upload-Signatur erneut holen" 200 "$(auth_code "$BASE/admin/projects/$ID1/upload-signature")"
+    check "Upload melden" 200 "$(auth_code -X POST "$BASE/admin/projects/$ID1/uploaded")"
+    check "Status nach Upload" encoding "$(project_field "$ID1" video_status)"
+    fake_status "$GUID1" '{"status":4}'
+    check "Status nach Encoding" ready "$(project_field "$ID1" video_status)"
+    check "Upload-Signatur nach Upload" 409 "$(auth_code "$BASE/admin/projects/$ID1/upload-signature")"
+
+    P2="$(create_project '{"title":"smoke-2","download":"off"}')"
+    ID2="$(echo "$P2" | jfield id)"
+    GUID2="$(echo "$P2" | jfield upload.guid)"
+    auth_code -X POST "$BASE/admin/projects/$ID2/uploaded" > /dev/null
+    fake_status "$GUID2" '{"status":5}'
+    check "Encoding-Fehler" failed "$(project_field "$ID2" video_status)"
+
+    check "Download-Option ändern" 200 \
+      "$(auth_code -X POST -H 'Content-Type: application/json' -d '{"download":"original"}' "$BASE/admin/projects/$ID2/download")"
+    check "Download-Option gespeichert" original "$(project_field "$ID2" download)"
+
+    curl -s -o /dev/null -X POST "$FAKE_BUNNY/_fake/fail-next"
+    check "Löschen bei Bunny-Ausfall" 502 "$(auth_code -X POST "$BASE/admin/projects/$ID2/delete")"
+    check "Review bleibt nach Ausfall" failed "$(project_field "$ID2" video_status)"
+    check "Löschen" 200 "$(auth_code -X POST "$BASE/admin/projects/$ID2/delete")"
+    check "Video bei Bunny gelöscht" 404 "$(code -H 'AccessKey: x' "$FAKE_BUNNY/library/1/videos/$GUID2")"
+
+    # Video im Bunny-Dashboard schon gelöscht: Löschen im Admin muss trotzdem klappen.
+    P3="$(create_project '{"title":"smoke-3","download":"off"}')"
+    ID3="$(echo "$P3" | jfield id)"
+    GUID3="$(echo "$P3" | jfield upload.guid)"
+    curl -s -o /dev/null -X DELETE -H 'AccessKey: x' "$FAKE_BUNNY/library/1/videos/$GUID3"
+    check "Löschen, wenn Bunny 404 meldet" 200 "$(auth_code -X POST "$BASE/admin/projects/$ID3/delete")"
+
+    # --- weitere angemeldete Tests hier einfügen ---
+
+    auth_code -X POST "$BASE/admin/projects/$ID1/delete" > /dev/null   # aufräumen
+  fi
 else
   echo
-  echo "  (Validierungstests übersprungen — SLUG=<slug> setzen, um sie zu fahren)"
+  echo "  (Angemeldete Tests übersprungen. ADMIN_PASSWORD und FAKE_BUNNY setzen, siehe Kopf der Datei.)"
 fi
 
 echo

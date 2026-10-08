@@ -55,12 +55,20 @@ function db(): SQLite3 {
         $conn->exec('PRAGMA foreign_keys = ON;');
         $conn->exec('
             CREATE TABLE IF NOT EXISTS projects (
-                id             INTEGER PRIMARY KEY AUTOINCREMENT,
-                slug           TEXT UNIQUE NOT NULL,
-                title          TEXT NOT NULL,
-                video_url      TEXT NOT NULL,
-                allow_download INTEGER NOT NULL DEFAULT 0,
-                created_at     TEXT NOT NULL
+                id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                slug          TEXT UNIQUE NOT NULL,
+                title         TEXT NOT NULL,
+                bunny_guid    TEXT UNIQUE NOT NULL,
+                video_status  TEXT NOT NULL DEFAULT \'uploading\',
+                download      TEXT NOT NULL DEFAULT \'off\',
+                password_hash TEXT,
+                created_at    TEXT NOT NULL,
+                -- Phase 2, schon hier angelegt, damit später kein ALTER TABLE nötig ist
+                password_version INTEGER NOT NULL DEFAULT 1,
+                view_count       INTEGER NOT NULL DEFAULT 0,
+                last_viewed_at   TEXT,
+                fps              REAL,
+                start_tc         TEXT NOT NULL DEFAULT \'01:00:00:00\'
             );
         ');
         $conn->exec('

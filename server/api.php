@@ -16,6 +16,28 @@ function find_project(string $slug): ?array {
     return db_one('SELECT * FROM projects WHERE slug = :slug', [':slug' => $slug]);
 }
 
+/**
+ * Fragt Bunny nach dem Encoding-Stand, solange ein Review auf „encoding"
+ * steht. Läuft im Admin und auf der Kundenseite: der Kunde soll sein Video
+ * auch sehen, wenn gerade niemand den Admin offen hat.
+ * Fehler bei Bunny lassen den alten Status stehen. Die Seite lädt trotzdem.
+ */
+function refresh_video_status(array $p): array {
+    if ($p['video_status'] !== 'encoding') {
+        return $p;
+    }
+    try {
+        $info = bunny_video_info($p['bunny_guid']);
+    } catch (BunnyError $e) {
+        return $p;
+    }
+    if ($info['status'] !== 'encoding') {
+        db_run('UPDATE projects SET video_status = :s WHERE id = :id', [':s' => $info['status'], ':id' => (int)$p['id']]);
+        $p['video_status'] = $info['status'];
+    }
+    return $p;
+}
+
 function project_comments(int $projectId): array {
     // Sortierung wie im Original: nach Zeitstempel, allgemeine Kommentare
     // (t IS NULL) zuerst, innerhalb gleicher Zeit nach Anlagedatum.
