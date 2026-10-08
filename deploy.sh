@@ -18,10 +18,10 @@ if [[ "${1:-}" == "--dry-run" ]]; then
   echo "== Trockenlauf, es wird nichts geschrieben =="
 fi
 
-# --exclude video/ ist nicht optional. Ohne den Ausschluss räumt --delete
-# beim nächsten Deploy sämtliche Kundenvideos ab. Dasselbe gilt für
-# config.php: die liegt nur auf dem Server und enthält Passwort-Hash und
-# Server-Secret.
+# --exclude video/ bleibt, bis die alten Videos auf dem Server gelöscht sind
+# (Bauplan Bunny Phase 1, Task 10). Ohne den Ausschluss räumt --delete sie
+# beim ersten Deploy ab, bevor der Live-Test bestanden ist. config.php liegt
+# nur auf dem Server und enthält Passwort-Hash, Server-Secret und Bunny-Keys.
 #
 # $DRY bewusst unquoted: leer verschwindet das Wort spurlos, gesetzt ist es
 # ein einzelnes Flag. Ein Array wäre hier die sauberere Lösung, aber macOS

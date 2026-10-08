@@ -1,8 +1,7 @@
 RewriteEngine On
 RewriteBase /
 
-# Kein Directory-Listing. Betrifft vor allem video/, wo sonst jeder, der einen
-# Review-Link hat, die Videos aller anderen Projekte auflisten könnte.
+# Kein Directory-Listing.
 Options -Indexes
 
 # ------------------------------------------------------------------
@@ -28,17 +27,10 @@ RewriteRule ^(.*)$ https://review.maxlamm.de/$1 [R=301,L]
 RewriteRule ^(db|auth|api|admin|bunny|config)\.php$ - [R=404,L]
 RewriteRule ^(views|tests)/ - [R=404,L]
 
-# Dateien/Ordner mit führendem Punkt sind Upload-Interna (.upload.json,
-# .chunks/<index>) — rohe, noch unbenannte Stück-Dateien während ein
-# Browser-Upload läuft. Kein Geheimnis, aber kein Grund, sie auflistbar
-# oder direkt abrufbar zu lassen.
+# Dateien und Ordner mit führendem Punkt nie ausliefern.
 RewriteRule (^|/)\. - [F,L]
 
 <IfModule mod_headers.c>
-    # Unveröffentlichte Kundenvideos gehören nicht in einen Index.
-    <FilesMatch "\.(mp4|webm|mov|m4v)$">
-        Header set X-Robots-Tag "noindex, nofollow, noarchive"
-    </FilesMatch>
     # Schriften und JS/CSS tragen keine Nutzdaten, dürfen lange liegen bleiben.
     <FilesMatch "\.(woff2|png)$">
         Header set Cache-Control "public, max-age=31536000, immutable"
@@ -57,9 +49,7 @@ RewriteRule (^|/)\. - [F,L]
 # unauffällig, was den Fehler wie einen PHP-Bug aussehen lässt. REQUEST_URI
 # trägt kein solches Präfix und bricht die Schleife.
 #
-# Die !-f-Bedingung ist zugleich der Grund, warum video/ funktioniert: echte
-# Dateien liefert Apache direkt aus, samt Range-Requests, ohne die im
-# HTML5-Player kein Scrubbing möglich wäre.
+# Die !-f-Bedingung liefert echte Dateien (assets/) direkt aus.
 #
 # Bewusst OHNE !-d-Bedingung: Für die Startseite "/" ist REQUEST_FILENAME
 # das DocumentRoot selbst, also ein Verzeichnis — ein zusätzliches !-d hätte
@@ -67,7 +57,7 @@ RewriteRule (^|/)\. - [F,L]
 # in seine eigene, unmarkierte 404-Seite laufen lassen, statt in index.php,
 # das dort "Kein Review ausgewählt" anzeigen soll. Da Options -Indexes
 # ohnehin jedes Auflisten verbietet, gibt es für andere echte Verzeichnisse
-# (assets/, video/<token>/) ohne Dateinamen auch keinen Grund, sie
+# (assets/) ohne Dateinamen auch keinen Grund, sie
 # anders zu behandeln als jede andere unbekannte Route.
 # ------------------------------------------------------------------
 RewriteCond %{REQUEST_URI} !^/index\.php$
