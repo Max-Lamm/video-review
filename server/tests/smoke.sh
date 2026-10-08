@@ -153,6 +153,31 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     curl -s -o /dev/null -X DELETE -H 'AccessKey: x' "$FAKE_BUNNY/library/1/videos/$GUID3"
     check "Löschen, wenn Bunny 404 meldet" 200 "$(auth_code -X POST "$BASE/admin/projects/$ID3/delete")"
 
+    echo
+    echo "Passwortschutz"
+    P4="$(create_project '{"title":"smoke-pw","download":"mp4","password":"geheim-123"}')"
+    ID4="$(echo "$P4" | jfield id)"
+    SLUG4="$(echo "$P4" | jfield slug)"
+    GUID4="$(echo "$P4" | jfield upload.guid)"
+    check "Liste zeigt Passwort" true "$(project_field "$ID4" has_password)"
+    check "Seite fragt nach Passwort" 1 "$(curl -s "$BASE/r/$SLUG4" | grep -c '<h1>Passwort erforderlich')"
+    check "Kommentare lesen ohne Passwort" 403 "$(code "$BASE/api/review/$SLUG4")"
+    check "Kommentar schreiben ohne Passwort" 403 \
+      "$(code -X POST -H 'Content-Type: application/json' -d '{"author":"a","body":"b"}' "$BASE/api/review/$SLUG4/comments")"
+    check "Erledigt setzen ohne Passwort" 403 \
+      "$(code -X POST -H 'Content-Type: application/json' -d '{"done":true}' "$BASE/api/review/$SLUG4/comments/1/done")"
+    check "falsches Passwort" 401 \
+      "$(code -X POST -H 'Content-Type: application/json' -d '{"password":"falsch"}' "$BASE/api/review/$SLUG4/unlock")"
+    CJAR="$(mktemp)"
+    check "richtiges Passwort" 200 "$(curl -s -o /dev/null -w '%{http_code}' -c "$CJAR" -b "$CJAR" \
+      -X POST -H 'Content-Type: application/json' -d '{"password":"geheim-123"}' "$BASE/api/review/$SLUG4/unlock")"
+    check "Kommentare lesen mit Freigabe" 200 "$(curl -s -o /dev/null -w '%{http_code}' -b "$CJAR" "$BASE/api/review/$SLUG4")"
+    check "Admin braucht kein Passwort" 200 "$(auth_code "$BASE/api/review/$SLUG4")"
+    check "Review ohne Passwort ist offen" 200 "$(code "$BASE/api/review/$SLUG1")"
+    # --- weitere Passwort-Tests hier einfügen ---
+    rm -f "$CJAR"
+    auth_code -X POST "$BASE/admin/projects/$ID4/delete" > /dev/null
+
     # --- weitere angemeldete Tests hier einfügen ---
 
     auth_code -X POST "$BASE/admin/projects/$ID1/delete" > /dev/null   # aufräumen

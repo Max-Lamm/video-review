@@ -42,6 +42,10 @@ if (preg_match('#^/api/review/([a-z0-9]{10,32})/comments/(\d+)/done$#', $path, $
     handle_set_done($m[1], (int)$m[2], read_json_body());
 }
 
+if (preg_match('#^/api/review/([a-z0-9]{10,32})/unlock$#', $path, $m) && $method === 'POST') {
+    handle_unlock($m[1], read_json_body());
+}
+
 /* ---------- Admin-API ---------- */
 
 if ($path === '/admin/login' && $method === 'POST') {
@@ -107,6 +111,9 @@ if (preg_match('#^/r/([a-z0-9]{10,32})$#', $path, $m)) {
     $project = find_project($m[1]);
     if (!$project) {
         render_notice('Review nicht gefunden', 'Der Link ist ungültig oder das Review wurde gelöscht.', 404);
+    }
+    if (!has_review_access($project)) {
+        render_page(__DIR__ . '/views/unlock.php', ['pageTitle' => 'Passwort erforderlich', 'slug' => $m[1]]);
     }
     render_page(__DIR__ . '/views/review.php', [
         'pageTitle' => $project['title'],

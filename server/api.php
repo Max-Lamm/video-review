@@ -2,11 +2,10 @@
 declare(strict_types=1);
 
 /**
- * Öffentliche Endpunkte. Alle brauchen einen gültigen Slug und sonst nichts —
- * der unerratbare Link ist der Zugang, genau wie im Original.
- *
- * Ersetzt die drei Supabase-RPC-Funktionen review_get, review_add_comment
- * und review_set_done aus ARCHIV-original/supabase_setup.sql.
+ * Öffentliche Endpunkte. Zugang ist der unerratbare Slug. Hat ein Review ein
+ * Passwort, braucht jeder Endpunkt zusätzlich eine Freigabe in der Session.
+ * Das gilt für alle Endpunkte, nicht nur für die Seite: sonst ließen sich
+ * Kommentare oder Video-URLs ohne Passwort direkt über die API holen.
  */
 
 function find_project(string $slug): ?array {
@@ -14,6 +13,53 @@ function find_project(string $slug): ?array {
         return null;
     }
     return db_one('SELECT * FROM projects WHERE slug = :slug', [':slug' => $slug]);
+}
+
+/**
+ * Freigegeben ist ein Review ohne Passwort, jeder Admin und jede Session,
+ * die das Passwort in der aktuellen password_version eingegeben hat. Ändert
+ * Max das Passwort (Phase 2), steigt die Version und alte Freigaben enden.
+ */
+function has_review_access(array $p): bool {
+    if ($p['password_hash'] === null || is_admin()) {
+        return true;
+    }
+    return ($_SESSION['unlocked'][$p['slug']] ?? null) === (int)$p['password_version'];
+}
+
+/** Projekt laden und Freigabe prüfen. Für alle JSON-Endpunkte eines Reviews. */
+function load_review(string $slug): array {
+    $p = find_project($slug);
+    if (!$p) {
+        json_fail(404, 'Review nicht gefunden');
+    }
+    if (!has_review_access($p)) {
+        json_fail(403, 'Passwort erforderlich');
+    }
+    return $p;
+}
+
+/** POST /api/review/<slug>/unlock */
+function handle_unlock(string $slug, array $body): never {
+    $p = find_project($slug);
+    if (!$p) {
+        json_fail(404, 'Review nicht gefunden');
+    }
+    if ($p['password_hash'] === null) {
+        json_out(['ok' => true]);
+    }
+    // Wie beim Admin-Login: nur Fehlversuche zählen.
+    if (rate_limit_exceeded('unlock', 10)) {
+        json_fail(429, 'Zu viele Fehlversuche. Bitte in einer Stunde erneut versuchen.');
+    }
+    if (!password_verify((string)($body['password'] ?? ''), $p['password_hash'])) {
+        rate_limit_count('unlock');
+        json_fail(401, 'Passwort falsch');
+    }
+    start_session();
+    session_regenerate_id(true);
+    $_SESSION['unlocked'][$slug] = (int)$p['password_version'];
+    json_out(['ok' => true]);
 }
 
 /**
@@ -62,15 +108,11 @@ function project_comments(int $projectId): array {
 
 /** GET /api/review/<slug> */
 function handle_review_get(string $slug): never {
-    $p = find_project($slug);
-    if (!$p) {
-        json_fail(404, 'Review nicht gefunden');
-    }
+    $p = load_review($slug);
     json_out([
         'project' => [
-            'title'          => $p['title'],
-            'video_url'      => $p['video_url'],
-            'allow_download' => (bool)$p['allow_download'],
+            'title'    => $p['title'],
+            'download' => $p['download'],
         ],
         'comments' => project_comments((int)$p['id']),
     ]);
@@ -81,10 +123,7 @@ function handle_review_get(string $slug): never {
  * Validierung wortgleich zum alten review_add_comment.
  */
 function handle_add_comment(string $slug, array $body): never {
-    $p = find_project($slug);
-    if (!$p) {
-        json_fail(404, 'Review nicht gefunden');
-    }
+    $p = load_review($slug);
 
     $author = trim((string)($body['author'] ?? ''));
     $text   = trim((string)($body['body'] ?? ''));
@@ -145,10 +184,7 @@ function handle_add_comment(string $slug, array $body): never {
  * ohne den passenden Slug nichts nützt.
  */
 function handle_set_done(string $slug, int $commentId, array $body): never {
-    $p = find_project($slug);
-    if (!$p) {
-        json_fail(404, 'Review nicht gefunden');
-    }
+    $p = load_review($slug);
     $done = !empty($body['done']);
 
     db_run(
