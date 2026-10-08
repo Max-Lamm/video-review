@@ -108,8 +108,13 @@ php -r "var_dump((require 'config.php')['DB_PATH']);"
 1. Stream-Library anlegen.
 2. Encoding: „MP4 Fallback" und „Keep Original Files" einschalten. Das muss vor dem ersten Upload passieren.
 3. Security: „Token Authentication" einschalten. Keine „Allowed Referrers" setzen. Die Review-Seite sendet keinen Referrer.
-4. Library-ID, API-Key, CDN-Hostname und Token-Key in `config.php` eintragen (siehe `config.sample.php`).
-5. Probe laufen lassen: `php server/tests/bunny_probe.php <config-datei> <guid-eines-testvideos>`.
+4. Edge Rule für den Download-Dateinamen anlegen. Die Pull-Zone der Library fehlt in der CDN-Liste. Sie ist nur über Stream → Library → API → Feld „Pull Zone" → „Manage" erreichbar. Dort unter „Edge Rules":
+   - Action: „Set Response Header", Header `Content-Disposition`, Wert `attachment; filename="%{Query.dl}"`
+   - Condition: „Query String", „Match Any", `*dl=*`
+
+   Ohne diese Rule spielt der Browser den Download im Tab ab, und das Original kommt als `original` ohne Endung an.
+5. Library-ID, API-Key, CDN-Hostname und Token-Key in `config.php` eintragen (siehe `config.sample.php`).
+6. Probe laufen lassen: `php server/tests/bunny_probe.php <config-datei> <guid-eines-testvideos>`.
 
 ## Ein Video bereitstellen
 

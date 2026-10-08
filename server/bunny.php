@@ -12,24 +12,32 @@ declare(strict_types=1);
  *
  * Nachbau von sign_bcdn_url() aus BunnyWay/BunnyCDN.TokenAuthentication,
  * beschränkt auf das, was hier gebraucht wird: kein IP-Lock, keine
- * Länderlisten, keine Query-Parameter. Das Referenz-Repo hat keine Lizenz,
- * deshalb ein eigener Nachbau statt einer Kopie. unit.php prüft ihn gegen
- * die offiziellen Testvektoren.
+ * Länderlisten. Das Referenz-Repo hat keine Lizenz, deshalb ein eigener
+ * Nachbau statt einer Kopie. unit.php prüft ihn gegen die offiziellen
+ * Testvektoren.
  *
  * $directory = true legt das Token in den Pfad (/bcdn_token=…/). Nur so
  * übernehmen Player das Token für die relativen Segment-URLs einer
  * HLS-Playlist, auch Safari mit nativem HLS.
+ *
+ * $params sind zusätzliche Query-Parameter. Bunny sperrt jeden Parameter,
+ * der nicht in der Signatur steht. Sie gehen wie token_path sortiert und
+ * unkodiert in die Signatur, in der URL stehen sie kodiert.
  */
-function bunny_sign_url(string $url, string $key, int $expires, string $pathAllowed = '', bool $directory = false): string {
+function bunny_sign_url(string $url, string $key, int $expires, string $pathAllowed = '', bool $directory = false, array $params = []): string {
     $parts = parse_url($url);
     $path  = $parts['path'] ?? '/';
 
-    $signingData = $pathAllowed !== '' ? 'token_path=' . $pathAllowed : '';
+    if ($pathAllowed !== '') {
+        $params['token_path'] = $pathAllowed;
+    }
+    ksort($params);
+    $signingData = implode('&', array_map(fn($k, $v) => "$k=$v", array_keys($params), $params));
     $message     = ($pathAllowed !== '' ? $pathAllowed : $path) . $expires . $signingData;
     $token       = 'HS256-' . rtrim(strtr(base64_encode(hash_hmac('sha256', $message, $key, true)), '+/', '-_'), '=');
 
     $base = $parts['scheme'] . '://' . $parts['host'];
-    $tail = $pathAllowed !== '' ? '&token_path=' . rawurlencode($pathAllowed) : '';
+    $tail = implode('', array_map(fn($k, $v) => '&' . $k . '=' . rawurlencode((string)$v), array_keys($params), $params));
 
     return $directory
         ? "{$base}/bcdn_token={$token}{$tail}&expires={$expires}{$path}"
@@ -172,7 +180,29 @@ function bunny_signed_playlist(string $guid): string {
     );
 }
 
-/** Eine einzelne Datei (play_720p.mp4, original), Token im Query-String. */
-function bunny_signed_file(string $guid, string $file, int $ttl): string {
-    return bunny_sign_url(bunny_cdn_url($guid, $file), (string)config()['BUNNY_TOKEN_KEY'], time() + $ttl);
+/**
+ * Eine einzelne Datei (play_720p.mp4, original), Token im Query-String.
+ * Mit $downloadName setzt die Edge Rule „Download-Dateiname" auf der
+ * Pull-Zone der Library Content-Disposition: attachment (siehe README).
+ */
+function bunny_signed_file(string $guid, string $file, int $ttl, string $downloadName = ''): string {
+    $params = $downloadName !== '' ? ['dl' => $downloadName] : [];
+    return bunny_sign_url(bunny_cdn_url($guid, $file), (string)config()['BUNNY_TOKEN_KEY'], time() + $ttl, '', false, $params);
+}
+
+/**
+ * Dateiname für den Download aus dem Review-Titel. Bunny setzt den Wert
+ * ungeprüft in den Header, ein Anführungszeichen würde ihn brechen. Umlaute
+ * sind im Header nicht standardkonform, deshalb ae/oe/ue/ss.
+ */
+function download_filename(string $title, string $ext): string {
+    $name = strtr($title, ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'Ä' => 'Ae', 'Ö' => 'Oe', 'Ü' => 'Ue', 'ß' => 'ss']);
+    $name = preg_replace('/[^A-Za-z0-9 ._-]/', '', $name);
+    $name = trim(preg_replace('/\s+/', ' ', $name));
+    return ($name === '' ? 'video' : $name) . $ext;
+}
+
+/** Endung der hochgeladenen Datei (".mov"), kleingeschrieben. Leer, wenn sie fehlt oder seltsam ist. */
+function original_extension(string $filename): string {
+    return preg_match('/\.([A-Za-z0-9]{1,5})$/', $filename, $m) ? '.' . strtolower($m[1]) : '';
 }

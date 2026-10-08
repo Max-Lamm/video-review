@@ -106,6 +106,10 @@ $r = probe(bunny_sign_url($cdn . 'original', $key, time() + 600), [], true);
 report('original mit Token', in_array($r['status'], [200, 206], true),
     'HTTP ' . $r['status'] . ', Content-Type: ' . ($r['headers']['content-type'] ?? '-')
     . ', Content-Disposition: ' . ($r['headers']['content-disposition'] ?? '-'));
+$r = probe(bunny_sign_url($cdn . 'original', $key, time() + 600, '', false, ['dl' => 'Probe Datei.mov']), [], true);
+$cd = $r['headers']['content-disposition'] ?? '-';
+report('Edge Rule setzt den Dateinamen', in_array($r['status'], [200, 206], true) && $cd === 'attachment; filename="Probe Datei.mov"',
+    'HTTP ' . $r['status'] . ', Content-Disposition: ' . $cd);
 
 echo $ok ? "\nProbe bestanden.\n" : "\nProbe NICHT bestanden. Umbau nicht fortsetzen, Ergebnis mit Max besprechen.\n";
 exit($ok ? 0 : 1);

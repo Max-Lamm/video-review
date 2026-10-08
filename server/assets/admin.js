@@ -270,7 +270,7 @@ $("create").addEventListener("click", async function () {
   try {
     const res = await api("/admin/projects", {
       method: "POST",
-      body: { title: $("new-title").value.trim(), download: $("new-dl").value, password: $("new-pw").value }
+      body: { title: $("new-title").value.trim(), download: $("new-dl").value, password: $("new-pw").value, filename: file.name }
     });
     renderProjects();
     await uploadToProject(file, res.id, res.upload);

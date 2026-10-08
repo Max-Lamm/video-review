@@ -88,6 +88,8 @@ function handle_create_project(array $body): never {
     if (mb_strlen($password) > 200) {
         json_fail(422, 'Passwort zu lang (max. 200 Zeichen).');
     }
+    // Nur die Endung, sie gibt dem Original beim Download den richtigen Typ.
+    $ext = original_extension((string)($body['filename'] ?? ''));
 
     try {
         $guid = bunny_create_video($title);
@@ -103,14 +105,15 @@ function handle_create_project(array $body): never {
     } while (db_one('SELECT 1 FROM projects WHERE slug = :s', [':s' => $slug]) !== null);
 
     db_run(
-        'INSERT INTO projects (slug, title, bunny_guid, video_status, download, password_hash, created_at)
-         VALUES (:slug, :title, :guid, \'uploading\', :dl, :pw, :created)',
+        'INSERT INTO projects (slug, title, bunny_guid, video_status, download, password_hash, original_ext, created_at)
+         VALUES (:slug, :title, :guid, \'uploading\', :dl, :pw, :ext, :created)',
         [
             ':slug'    => $slug,
             ':title'   => $title,
             ':guid'    => $guid,
             ':dl'      => $download,
             ':pw'      => $password === '' ? null : password_hash($password, PASSWORD_DEFAULT),
+            ':ext'     => $ext,
             ':created' => now_iso(),
         ]
     );

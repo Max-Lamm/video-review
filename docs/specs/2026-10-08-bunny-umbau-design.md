@@ -164,7 +164,7 @@ Eine Freigabe gilt nur, wenn die gespeicherte Version gleich `password_version` 
 5. Bei `original` leitet er auf die signierte URL `/{guid}/original` weiter.
 6. Die signierte Download-URL gilt 10 Minuten.
 
-Offen und im Live-Test zu prüfen: der Dateiname, den Bunny beim Download mitgibt. Wenn die Datei als `original` ohne Endung ankommt, braucht der Umbau einen Nachtrag (z. B. einen Bunny-Parameter für den Dateinamen).
+Nachtrag nach der Live-Probe (2026-10-08): Bunny schickt keinen `Content-Disposition`-Header. Eine Edge Rule auf der Pull-Zone der Library setzt ihn aus dem Parameter `dl`. Der Server hängt `dl=<Titel>.mp4` bzw. `dl=<Titel><Endung des Originals>` an und signiert ihn mit, sonst sperrt Bunny. Die Endung kommt beim Anlegen aus dem Dateinamen im Browser (Spalte `original_ext`).
 
 Die Download-Option bleibt im Admin pro Review umstellbar. In Phase 1 nimmt `POST /admin/projects/{id}/download` künftig `off`, `mp4` oder `original` statt eines Booleans. In Phase 2 ersetzt das Bearbeiten-Formular diese Route.
 

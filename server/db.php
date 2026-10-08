@@ -79,6 +79,7 @@ function db(): SQLite3 {
                 video_status  TEXT NOT NULL DEFAULT \'uploading\',
                 download      TEXT NOT NULL DEFAULT \'off\',
                 password_hash TEXT,
+                original_ext  TEXT NOT NULL DEFAULT \'\',
                 created_at    TEXT NOT NULL,
                 -- Phase 2, schon hier angelegt, damit später kein ALTER TABLE nötig ist
                 password_version INTEGER NOT NULL DEFAULT 1,

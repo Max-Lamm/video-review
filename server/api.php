@@ -231,6 +231,7 @@ function handle_download(string $slug): never {
     }
 
     $file = 'original';
+    $ext  = $p['original_ext'];
     if ($p['download'] === 'mp4') {
         try {
             $info = bunny_video_info($p['bunny_guid']);
@@ -241,8 +242,10 @@ function handle_download(string $slug): never {
             render_notice('Noch nicht bereit', 'Die Ansichtskopie wird noch erzeugt. Bitte versuche es später erneut.', 409);
         }
         $file = 'play_' . $info['mp4_height'] . 'p.mp4';
+        $ext  = '.mp4';
     }
 
-    header('Location: ' . bunny_signed_file($p['bunny_guid'], $file, 600), true, 302);
+    $name = download_filename($p['title'], $ext);
+    header('Location: ' . bunny_signed_file($p['bunny_guid'], $file, 600, $name), true, 302);
     exit;
 }

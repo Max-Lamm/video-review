@@ -116,7 +116,7 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     check "kein Eintrag nach Ausfall" "" "$(auth_body "$BASE/admin/projects" | php -r '$d = json_decode(stream_get_contents(STDIN), true);
       foreach ($d["projects"] ?? [] as $p) { if ($p["title"] === "smoke-ausfall") echo "da"; }')"
 
-    P1="$(create_project '{"title":"smoke-1","download":"mp4"}')"
+    P1="$(create_project '{"title":"smoke-1","download":"mp4","filename":"Spot FINAL.MOV"}')"
     ID1="$(echo "$P1" | jfield id)"
     SLUG1="$(echo "$P1" | jfield slug)"
     GUID1="$(echo "$P1" | jfield upload.guid)"
@@ -211,10 +211,12 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     fake_status "$GUID1" '{"status":4,"hasMP4Fallback":true,"availableResolutions":"360p,720p,1080p,2160p"}'
     check "MP4 leitet weiter" 302 "$(code "$BASE/api/review/$SLUG1/download")"
     check "MP4 höchstens 1080p" 1 "$(redirect "$BASE/api/review/$SLUG1/download" | grep -c "/$GUID1/play_1080p.mp4?token=HS256-")"
+    check "MP4 mit Dateiname" 1 "$(redirect "$BASE/api/review/$SLUG1/download" | grep -c '&dl=smoke-1.mp4&expires=')"
     fake_status "$GUID1" '{"hasMP4Fallback":false}'
     check "MP4 noch nicht erzeugt" 409 "$(code "$BASE/api/review/$SLUG1/download")"
     auth_code -X POST -H 'Content-Type: application/json' -d '{"download":"original"}' "$BASE/admin/projects/$ID1/download" > /dev/null
     check "Original leitet weiter" 1 "$(redirect "$BASE/api/review/$SLUG1/download" | grep -c "/$GUID1/original?token=HS256-")"
+    check "Original mit Endung der Datei" 1 "$(redirect "$BASE/api/review/$SLUG1/download" | grep -c '&dl=smoke-1.mov&expires=')"
     check "Download aus" 404 "$(code "$BASE/api/review/$SLUG5/download")"
     check "Seite zeigt Download-Link" 1 "$(curl -s "$BASE/r/$SLUG1" | grep -c "/api/review/$SLUG1/download")"
     check "Seite ohne Download-Link" 0 "$(curl -s "$BASE/r/$SLUG5" | grep -c "/download")"

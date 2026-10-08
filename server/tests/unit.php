@@ -77,6 +77,24 @@ $new = new SQLite3(':memory:');
 $new->exec('CREATE TABLE projects (id INTEGER PRIMARY KEY, bunny_guid TEXT)');
 check('neue Datenbank in Ordnung', null, db_schema_problem($new));
 
+echo "\nDownload-Dateiname\n";
+// Formel live gegen die Library geprüft (2026-10-08): der Parameter geht
+// unkodiert in die Signatur, in der URL steht er kodiert. Ohne Signatur sperrt Bunny.
+check('dl in der Signatur',
+    'https://vz-test.b-cdn.net/0f2d7c1e-guid/original?token=HS256-0pA82KBohzw9tbaLPf0stvVhgDab_NEieVFPyVd4uQo&dl=Mein%20Spot.mov&expires=1598024587',
+    bunny_sign_url('https://vz-test.b-cdn.net/0f2d7c1e-guid/original', 'SecurityKey', 1598024587, '', false, ['dl' => 'Mein Spot.mov']));
+check('Titel mit Endung', 'Mein Spot.mov', download_filename('Mein Spot', '.mov'));
+check('Umlaute umschreiben', 'Gruesse aus Muenchen Strasse.mp4', download_filename('Grüße aus München Straße', '.mp4'));
+check('Anführungszeichen und Schrägstriche weg', 'ab cd.mp4', download_filename('a"b / c\\d', '.mp4'));
+check('Leerzeichen zusammenfassen', 'a b.mp4', download_filename("  a \t  b  ", '.mp4'));
+check('leerer Titel', 'video.mp4', download_filename('"""', '.mp4'));
+check('ohne Endung', 'Spot', download_filename('Spot', ''));
+check('Endung aus Dateiname', '.mov', original_extension('Spot_v3 FINAL.MOV'));
+check('Endung mxf', '.mxf', original_extension('a.b.mxf'));
+check('keine Endung', '', original_extension('Spot'));
+check('Endung mit Unsinn', '', original_extension('Spot.m"ov'));
+check('Endung zu lang', '', original_extension('Spot.verylongext'));
+
 // --- weitere Tests hier einfügen ---
 
 echo "\n$pass bestanden, $fail fehlgeschlagen\n";
