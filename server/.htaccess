@@ -31,9 +31,16 @@ RewriteRule ^(views|tests)/ - [R=404,L]
 RewriteRule (^|/)\. - [F,L]
 
 <IfModule mod_headers.c>
-    # Schriften und JS/CSS tragen keine Nutzdaten, dürfen lange liegen bleiben.
+    # Schriften und Logo ändern sich nie, dürfen lange liegen bleiben.
     <FilesMatch "\.(woff2|png)$">
         Header set Cache-Control "public, max-age=31536000, immutable"
+    </FilesMatch>
+    # JS/CSS prüft der Browser vor jeder Nutzung per ETag (meist 304).
+    # Ohne diese Zeile cacht er nach eigener Heuristik und hält nach einem
+    # Deploy das alte Script fest. Beim Bunny-Umbau importierte das alte
+    # admin.js das gelöschte upload.js, die Admin-Liste blieb bei „Lade …".
+    <FilesMatch "\.(js|css)$">
+        Header set Cache-Control "no-cache"
     </FilesMatch>
 </IfModule>
 
