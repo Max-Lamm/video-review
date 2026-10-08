@@ -48,6 +48,27 @@ check('sha256(library_id . api_key . expire . guid)',
     'd6dfb7a9927fc2362d2e48a02f92edbc217ced28bee94a07c71e70a803d58ef2',
     bunny_tus_signature('12345', 'api-key-xyz', 1700000000, '0f2d7c1e-1111-2222-3333-444455556666'));
 
+echo "\nBunny-Status\n";
+check('4 ist fertig', 'ready', bunny_map_status(4));
+check('5 ist Fehler', 'failed', bunny_map_status(5));
+check('6 ist Upload-Fehler', 'failed', bunny_map_status(6));
+check('0 bleibt in Arbeit', 'encoding', bunny_map_status(0));
+check('3 bleibt in Arbeit', 'encoding', bunny_map_status(3));
+check('8 bleibt in Arbeit', 'encoding', bunny_map_status(8));
+
+echo "\nMP4-Höhe\n";
+check('höchstens 1080p', 1080, bunny_pick_mp4_height('360p,720p,1080p,2160p'));
+check('kleines Original', 720, bunny_pick_mp4_height('240p,360p,720p'));
+check('Reihenfolge egal', 720, bunny_pick_mp4_height('720p, 360p'));
+check('nur 4K', null, bunny_pick_mp4_height('2160p'));
+check('leer', null, bunny_pick_mp4_height(''));
+check('null', null, bunny_pick_mp4_height(null));
+
+echo "\nGUID\n";
+check('gültige GUID', true, bunny_valid_guid('0f2d7c1e-1111-2222-3333-444455556666'));
+check('Großbuchstaben', false, bunny_valid_guid('0F2D7C1E-1111-2222-3333-444455556666'));
+check('Pfad-Trick', false, bunny_valid_guid('../videos'));
+
 // --- weitere Tests hier einfügen ---
 
 echo "\n$pass bestanden, $fail fehlgeschlagen\n";
