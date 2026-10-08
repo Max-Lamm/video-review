@@ -1,9 +1,17 @@
 # Bunny-Umbau: Design
 
 Stand: 2026-10-08, freigegeben im Brainstorming mit Max.
-Zieldatum: 2026-10-31.
 
-**Fertig heißt:** Ein Kunden-Review läuft komplett über Bunny Stream, und `server/video/` ist vom Uberspace gelöscht.
+Der Umbau läuft in zwei Phasen. Phase 2 hängt technisch nicht von Phase 1 ab, kommt aber danach.
+
+| Phase | Inhalt | Zieldatum |
+|---|---|---|
+| 1 | Bunny-Umbau: Upload, Wiedergabe, Download, Token-Schutz, Passwort, Löschen | 2026-10-31 |
+| 2 | Aufrufe zählen, Bearbeiten im Admin, EDL-Export | 2026-11-15 |
+
+**Fertig heißt (Phase 1):** Ein Kunden-Review läuft komplett über Bunny Stream, und `server/video/` ist vom Uberspace gelöscht.
+
+**Fertig heißt (Phase 2):** Eine EDL aus einem echten Review landet in Resolve an den richtigen Frames. Ein geändertes Passwort sperrt alte Sessions aus.
 
 ## Ziel
 
@@ -11,7 +19,7 @@ Das Review-Tool hostet keine Videos mehr selbst. Alle Videos liegen in einer Bun
 
 ## Umfang
 
-Im Umfang:
+Im Umfang von Phase 1:
 
 - Upload aus dem Admin direkt vom Browser zu Bunny (TUS).
 - Wiedergabe über die HLS-Playlist von Bunny im eigenen `<video>` mit `hls.js`.
@@ -21,12 +29,17 @@ Im Umfang:
 - Beim Löschen eines Reviews löscht der Server auch das Video bei Bunny.
 - Das eigene Video-Hosting fällt weg (Chunked-Upload, `server/video/`, Videolink-Feld).
 
-Nicht im Umfang (bleiben eigene, spätere Punkte auf der Projektseite):
+Im Umfang von Phase 2:
 
-- EDL-Export der Marker
-- Bearbeiten von Reviews im Admin
+- Aufrufe pro Review zählen, ersetzt die geplante Umami-Anbindung.
+- Einstellungen eines Reviews im Admin bearbeiten.
+- EDL-Export der Kommentare als Resolve-Marker.
+
+Nicht im Umfang:
+
+- Video in einem bestehenden Review ersetzen, Versionen pro Review (V1, V2). Das ist ein eigenes Folgeprojekt.
+- Umami. Die Kundenansicht kontaktiert weiter keinen Drittserver außer Bunny.
 - Textbox immer offen, Pause beim Tippen
-- Umami-Anbindung
 - Migration bestehender Reviews. Die Datenbank startet leer.
 
 ## Architektur
@@ -77,7 +90,7 @@ Wenn einer dieser Werte fehlt oder noch den Platzhalter aus `config.sample.php` 
 
 ### Datenmodell
 
-Die Datenbank startet leer. Es gibt keine Migration.
+Die Datenbank startet leer. Es gibt keine Migration. Das Schema enthält schon die Felder für Phase 2. So braucht Phase 2 kein `ALTER TABLE`.
 
 ```sql
 CREATE TABLE IF NOT EXISTS projects (
@@ -88,7 +101,13 @@ CREATE TABLE IF NOT EXISTS projects (
     video_status  TEXT NOT NULL DEFAULT 'uploading',  -- uploading | encoding | ready | failed
     download      TEXT NOT NULL DEFAULT 'off',        -- off | mp4 | original
     password_hash TEXT,                               -- NULL = kein Passwort
-    created_at    TEXT NOT NULL
+    created_at    TEXT NOT NULL,
+    -- Phase 2
+    password_version INTEGER NOT NULL DEFAULT 1,      -- steigt bei jeder Passwortänderung
+    view_count       INTEGER NOT NULL DEFAULT 0,
+    last_viewed_at   TEXT,
+    fps              REAL,                            -- aus der Bunny-API, sonst von Hand
+    start_tc         TEXT NOT NULL DEFAULT '01:00:00:00'
 );
 ```
 
@@ -116,7 +135,7 @@ CREATE TABLE IF NOT EXISTS projects (
 
 1. Der Kunde öffnet `/r/{slug}`.
 2. Wenn das Review ein Passwort hat und die Session keine Freigabe für diesen Slug hält, zeigt der Server die Passwortseite. Ein eingeloggter Admin braucht kein Passwort.
-3. Die Passwortseite schickt das Passwort an `POST /api/review/{slug}/unlock`. Der Endpunkt nutzt das bestehende Rate-Limit. Bei Erfolg setzt er `$_SESSION['unlocked'][$slug] = true` und ruft `session_regenerate_id()` auf.
+3. Die Passwortseite schickt das Passwort an `POST /api/review/{slug}/unlock`. Der Endpunkt nutzt das bestehende Rate-Limit. Bei Erfolg setzt er `$_SESSION['unlocked'][$slug] = password_version` und ruft `session_regenerate_id()` auf.
 4. Wenn `video_status` nicht `ready` ist, zeigt die Seite „Video wird verarbeitet". Sie lädt sich nach 30 Sekunden neu.
 5. Wenn das Video fertig ist, schreibt der Server die Ausgabe von `bunny_signed_playlist()` in das `boot`-JSON.
 6. `app.js` prüft `video.canPlayType('application/vnd.apple.mpegurl')`. Safari und iOS bekommen die URL direkt als `src`. Alle anderen Browser spielen über `hls.js` ab.
@@ -134,7 +153,7 @@ Eine Funktion `require_review_access(array $project)` prüft die Freigabe. Sie g
 - `GET /api/review/{slug}/video-url`
 - `GET /api/review/{slug}/download`
 
-Ohne Freigabe antworten alle mit 403. Heute liefern die Kommentar-Endpunkte ohne jede Prüfung aus, mit Passwortschutz wäre das eine Lücke.
+Eine Freigabe gilt nur, wenn die gespeicherte Version gleich `password_version` des Reviews ist. Ohne gültige Freigabe antworten alle mit 403. Heute liefern die Kommentar-Endpunkte ohne jede Prüfung aus, mit Passwortschutz wäre das eine Lücke.
 
 ## Ablauf: Download
 
@@ -147,7 +166,7 @@ Ohne Freigabe antworten alle mit 403. Heute liefern die Kommentar-Endpunkte ohne
 
 Offen und im Live-Test zu prüfen: der Dateiname, den Bunny beim Download mitgibt. Wenn die Datei als `original` ohne Endung ankommt, braucht der Umbau einen Nachtrag (z. B. einen Bunny-Parameter für den Dateinamen).
 
-Die Download-Option bleibt im Admin pro Review umstellbar. `POST /admin/projects/{id}/download` nimmt künftig `off`, `mp4` oder `original` statt eines Booleans.
+Die Download-Option bleibt im Admin pro Review umstellbar. In Phase 1 nimmt `POST /admin/projects/{id}/download` künftig `off`, `mp4` oder `original` statt eines Booleans. In Phase 2 ersetzt das Bearbeiten-Formular diese Route.
 
 ## Ablauf: Löschen
 
@@ -182,6 +201,49 @@ Die Download-Option bleibt im Admin pro Review umstellbar. `POST /admin/projects
   5. 403-Erneuerung mit `VIDEO_URL_TTL = 60`.
   6. Review löschen, danach fehlt das Video auch in der Bunny-Library.
 
+## Phase 2
+
+### Aufrufe zählen
+
+- Der Server erhöht `view_count` und setzt `last_viewed_at`, wenn er `/r/{slug}` mit fertigem Video ausliefert.
+- Diese Aufrufe zählen nicht: Aufrufe eines eingeloggten Admins, die Passwortseite und die Seite „Video wird verarbeitet" samt ihrem automatischen Neuladen.
+- Die Admin-Liste zeigt pro Review „zuletzt geöffnet" und die Anzahl der Aufrufe.
+
+### Bearbeiten im Admin
+
+- Ein Formular pro Review ändert Titel, Download-Option, Passwort und Start-Timecode.
+- Das Passwort hat drei Aktionen: behalten, neu setzen, entfernen.
+- Der Endpunkt `POST /admin/projects/{id}` nimmt alle Felder und ersetzt `POST /admin/projects/{id}/download`.
+- Jede Änderung am Passwort (neu setzen oder entfernen) erhöht `password_version`. Damit werden alle bestehenden Freigaben ungültig.
+- `start_tc` muss das Format `HH:MM:SS:FF` haben. `fps` ist nur bearbeitbar, wenn Bunny keinen Wert geliefert hat.
+
+### EDL-Export
+
+- `GET /admin/projects/{id}/edl` liefert `{titel}.edl` als `text/plain` mit `Content-Disposition: attachment`. Den Dateinamen bereinigt der Server auf Buchstaben, Ziffern, Leerzeichen, `-` und `_`.
+- Format: CMX3600 mit Resolve-Markerzeilen. Resolve liest die Datei über *Timeline → Import → Timeline Markers from EDL*.
+- Jeder Kommentar mit Timecode wird ein Event mit 1 Frame Länge. Kommentare ohne Timecode fehlen in der EDL.
+- Offene Kommentare bekommen `ResolveColorRed`, erledigte `ResolveColorGreen`.
+- Markername: `Autor: Text`. Zeilenumbrüche werden zu Leerzeichen, `|` wird entfernt.
+- Frame-Nummer: `round(t × fps)`, addiert auf `start_tc`.
+- Timecode immer Non-Drop-Frame. Die Zählbasis ist die gerundete Framerate: 23,976 zählt mit 24, 29,97 mit 30.
+- Beim Wechsel auf `ready` (Upload-Ablauf, Schritt 9) liest der Server die Framerate aus `bunny_video_info()` und speichert sie in `fps`. Ob die Bunny-API die Framerate liefert, prüft der Bau zuerst. Wenn sie fehlt, zeigt der Admin den EDL-Button erst nach der Eingabe von `fps`.
+
+Beispiel für ein Event:
+
+```
+TITLE: Spot 30s
+FCM: NON-DROP FRAME
+
+001  001      V     C        01:00:05:12 01:00:05:13 01:00:05:12 01:00:05:13
+ |C:ResolveColorRed |M:Anna: Logo zwei Frames früher |D:1
+```
+
+### Tests Phase 2
+
+- **Offline:** Die EDL-Ausgabe läuft gegen eine feste Referenzdatei. Die Fälle sind Sonderzeichen, Zeilenumbrüche, `|`, Kommentare ohne Timecode sowie die Framerates 23,976 und 25.
+- **`tests/smoke.sh`:** Nach einer Passwortänderung liefert eine alte Freigabe 403. Ein Admin-Aufruf erhöht `view_count` nicht.
+- **Live-Test durch Max:** EDL aus einem echten Review in eine Resolve-Timeline importieren und drei Marker gegen die Kommentare prüfen.
+
 ## Einrichtung bei Bunny (einmalig, von Hand)
 
 Diese Checkliste kommt ins README:
@@ -199,6 +261,7 @@ Diese Checkliste kommt ins README:
 4. Max macht den Live-Test.
 5. Nach ausdrücklicher Bestätigung von Max: alte Datenbank und `html/review/video/` auf dem Server löschen. Dieser Schritt ist nicht umkehrbar.
 6. README und Projektseite im Vault auf den neuen Stand bringen.
+7. Phase 2 baut auf dem Stand nach Schritt 6 auf, auf einem eigenen Branch.
 
 ## Quellen
 
