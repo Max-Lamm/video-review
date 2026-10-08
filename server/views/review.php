@@ -11,11 +11,9 @@
   <div class="layout">
     <div class="layout__main">
       <div class="player">
-        <video id="player"
-               src="<?= e($project['video_url']) ?>"
-               controls playsinline preload="metadata"
-               controlslist="nodownload"></video>
+        <video id="player" controls playsinline preload="metadata" controlslist="nodownload"></video>
       </div>
+      <p class="error" id="player-error" hidden>Das Video lässt sich gerade nicht laden. Bitte lade die Seite neu.</p>
 
       <div class="markers" id="markers"><div class="markers__track"></div></div>
 
@@ -23,9 +21,6 @@
         <div class="composer__row">
           <button class="btn" id="add-at">Kommentar an aktueller Stelle</button>
           <button class="btn btn--quiet" id="add-general">Allgemeiner Kommentar</button>
-          <?php if ($project['allow_download']): ?>
-            <button class="btn btn--quiet composer__dl" id="download">Video herunterladen</button>
-          <?php endif; ?>
         </div>
 
         <div class="composer__form" id="form" hidden>
@@ -54,10 +49,9 @@
 </main>
 
 <script type="application/json" id="boot"><?= json_encode([
-    'slug'          => $slug,
-    'videoUrl'      => $project['video_url'],
-    'allowDownload' => (bool)$project['allow_download'],
-    'isAdmin'       => (bool)$isAdmin,
-    'csrf'          => $csrf,
+    'slug'     => $slug,
+    'videoUrl' => $videoUrl,
+    'isAdmin'  => (bool)$isAdmin,
+    'csrf'     => $csrf,
 ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
 <script src="/assets/app.js" defer></script>

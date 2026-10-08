@@ -46,6 +46,10 @@ if (preg_match('#^/api/review/([a-z0-9]{10,32})/unlock$#', $path, $m) && $method
     handle_unlock($m[1], read_json_body());
 }
 
+if (preg_match('#^/api/review/([a-z0-9]{10,32})/video-url$#', $path, $m) && $method === 'GET') {
+    handle_video_url($m[1]);
+}
+
 /* ---------- Admin-API ---------- */
 
 if ($path === '/admin/login' && $method === 'POST') {
@@ -115,10 +119,22 @@ if (preg_match('#^/r/([a-z0-9]{10,32})$#', $path, $m)) {
     if (!has_review_access($project)) {
         render_page(__DIR__ . '/views/unlock.php', ['pageTitle' => 'Passwort erforderlich', 'slug' => $m[1]]);
     }
+    $project = refresh_video_status($project);
+    if ($project['video_status'] === 'failed') {
+        render_notice(
+            'Video nicht verfügbar',
+            'Beim Verarbeiten des Videos ist ein Fehler aufgetreten. Bitte melde dich bei ' . config()['BRAND_NAME'] . '.',
+            503
+        );
+    }
+    if ($project['video_status'] !== 'ready') {
+        render_page(__DIR__ . '/views/processing.php', ['pageTitle' => $project['title'], 'project' => $project]);
+    }
     render_page(__DIR__ . '/views/review.php', [
         'pageTitle' => $project['title'],
         'slug'      => $m[1],
         'project'   => $project,
+        'videoUrl'  => bunny_signed_playlist($project['bunny_guid']),
         // Der Betreiber sieht im Review zusätzlich Löschen-Knöpfe an den
         // Kommentaren, so wie im Original.
         'isAdmin'   => is_admin(),

@@ -174,13 +174,40 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     check "Kommentare lesen mit Freigabe" 200 "$(curl -s -o /dev/null -w '%{http_code}' -b "$CJAR" "$BASE/api/review/$SLUG4")"
     check "Admin braucht kein Passwort" 200 "$(auth_code "$BASE/api/review/$SLUG4")"
     check "Review ohne Passwort ist offen" 200 "$(code "$BASE/api/review/$SLUG1")"
+    check "Video-URL ohne Passwort" 403 "$(code "$BASE/api/review/$SLUG4/video-url")"
     # --- weitere Passwort-Tests hier einfügen ---
     rm -f "$CJAR"
     auth_code -X POST "$BASE/admin/projects/$ID4/delete" > /dev/null
 
+    echo
+    echo "Wiedergabe"
+    P5="$(create_project '{"title":"smoke-play","download":"off"}')"
+    ID5="$(echo "$P5" | jfield id)"
+    SLUG5="$(echo "$P5" | jfield slug)"
+    GUID5="$(echo "$P5" | jfield upload.guid)"
+    auth_code -X POST "$BASE/admin/projects/$ID5/uploaded" > /dev/null
+    check "Video-URL vor Encoding" 409 "$(code "$BASE/api/review/$SLUG5/video-url")"
+    check "Seite während Encoding" 1 "$(curl -s "$BASE/r/$SLUG5" | grep -c 'wird verarbeitet')"
+    fake_status "$GUID5" '{"status":4}'
+    # Kein Admin-Aufruf dazwischen: die Kundenseite muss den Status selbst holen.
+    check "Seite nach Encoding enthält Playlist" 1 "$(curl -s "$BASE/r/$SLUG5" | grep -c 'bcdn_token=HS256-')"
+    VURL="$(curl -s "$BASE/api/review/$SLUG5/video-url" | jfield url)"
+    check "Video-URL mit Verzeichnis-Token" 1 "$(echo "$VURL" | grep -c "token_path=%2F$GUID5%2F")"
+    check "Video-URL zeigt auf Playlist" 1 "$(echo "$VURL" | grep -c "/$GUID5/playlist.m3u8$")"
+
+    P6="$(create_project '{"title":"smoke-fail","download":"off"}')"
+    ID6="$(echo "$P6" | jfield id)"
+    SLUG6="$(echo "$P6" | jfield slug)"
+    GUID6="$(echo "$P6" | jfield upload.guid)"
+    auth_code -X POST "$BASE/admin/projects/$ID6/uploaded" > /dev/null
+    fake_status "$GUID6" '{"status":5}'
+    check "Seite bei Encoding-Fehler" 1 "$(curl -s "$BASE/r/$SLUG6" | grep -c '<h1>Video nicht verfügbar')"
+    auth_code -X POST "$BASE/admin/projects/$ID6/delete" > /dev/null
+
     # --- weitere angemeldete Tests hier einfügen ---
 
     auth_code -X POST "$BASE/admin/projects/$ID1/delete" > /dev/null   # aufräumen
+    auth_code -X POST "$BASE/admin/projects/$ID5/delete" > /dev/null
   fi
 else
   echo

@@ -196,3 +196,12 @@ function handle_set_done(string $slug, int $commentId, array $body): never {
     }
     json_out(['ok' => true, 'id' => $commentId, 'done' => $done]);
 }
+
+/** GET /api/review/<slug>/video-url, frisch signiert. app.js holt sie nach einem 403 von Bunny. */
+function handle_video_url(string $slug): never {
+    $p = refresh_video_status(load_review($slug));
+    if ($p['video_status'] !== 'ready') {
+        json_fail(409, 'Das Video ist noch nicht fertig.');
+    }
+    json_out(['url' => bunny_signed_playlist($p['bunny_guid'])]);
+}

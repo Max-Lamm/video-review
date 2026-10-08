@@ -2,9 +2,10 @@
    Kundenansicht.
 
    Portiert aus dem Original-Kit (Base64-Block in
-   ARCHIV-original/einbett-code.html). Verhalten unverändert; entfallen sind
-   der Supabase-Client, der Bunny-Stream-Zweig samt playerjs von
-   assets.mediadelivery.net und der Konfigurationsblock im Markup.
+   ARCHIV-original/einbett-code.html). Das Video kommt als HLS-Playlist von
+   Bunny Stream. Safari spielt HLS selbst, alle anderen Browser über
+   hls.js (assets/vendor). Die Playlist-URL ist signiert und läuft ab.
+   Meldet Bunny einen 403, holt die Seite still eine neue URL.
    ============================================================ */
 (function () {
   "use strict";
@@ -16,6 +17,10 @@
   var state = {
     comments: [],
     videoEl: null,
+    hls: null,
+    nativeHls: false,
+    refreshing: false,
+    lastRefreshAt: 0,
     currentTime: 0,
     duration: 0,
     composerTime: null,          // null = allgemeiner Kommentar ohne Zeitstempel
@@ -94,6 +99,72 @@
 
   /* ---------- Player ---------- */
 
+  function loadHlsScript() {
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement("script");
+      s.src = "/assets/vendor/hls.light.min.js";
+      s.onload = resolve;
+      s.onerror = function () { reject(new Error("Player konnte nicht geladen werden.")); };
+      document.head.appendChild(s);
+    });
+  }
+
+  function showPlayerError() {
+    var box = $("player-error");
+    if (box) box.hidden = false;
+  }
+
+  // Lädt eine Playlist. resumeAt/resume stellen nach einer Erneuerung die
+  // alte Position wieder her; die Wiedergabe läuft nur weiter, wenn sie vorher lief.
+  function attachSource(url, resumeAt, resume) {
+    var v = state.videoEl;
+    if (resumeAt != null) {
+      v.addEventListener("loadedmetadata", function once() {
+        v.removeEventListener("loadedmetadata", once);
+        try { v.currentTime = resumeAt; } catch (e) { /* zu früh */ }
+        if (resume) v.play().catch(function () {});
+      });
+    }
+    if (state.nativeHls) {
+      v.src = url;
+      return;
+    }
+    if (state.hls) state.hls.destroy();
+    var Hls = window.Hls;
+    state.hls = new Hls();
+    state.hls.on(Hls.Events.ERROR, function (ev, data) {
+      var code = data.response && data.response.code;
+      if (data.type === Hls.ErrorTypes.NETWORK_ERROR && code === 403) {
+        refreshSource();
+      } else if (data.fatal) {
+        showPlayerError();
+      }
+    });
+    state.hls.loadSource(url);
+    state.hls.attachMedia(v);
+  }
+
+  // Signierte URL abgelaufen: neue holen und an derselben Stelle weiter.
+  // Ein zweiter Fehler innerhalb von 30 Sekunden heißt, dass es nicht am
+  // Ablauf liegt. Dann eine Meldung statt einer Endlosschleife.
+  function refreshSource() {
+    if (state.refreshing) return;
+    var now = Date.now();
+    if (now - state.lastRefreshAt < 30000) {
+      showPlayerError();
+      return;
+    }
+    state.refreshing = true;
+    state.lastRefreshAt = now;
+    var v = state.videoEl;
+    var at = v.currentTime || 0;
+    var wasPlaying = !v.paused;
+    api("/api/review/" + BOOT.slug + "/video-url")
+      .then(function (d) { attachSource(d.url, at, wasPlaying); })
+      .catch(showPlayerError)
+      .finally(function () { state.refreshing = false; });
+  }
+
   function initPlayer() {
     var v = $("player");
     if (!v) return;
@@ -111,6 +182,24 @@
     v.addEventListener("timeupdate", function () {
       state.currentTime = v.currentTime || 0;
     });
+
+    state.nativeHls = v.canPlayType("application/vnd.apple.mpegurl") !== "";
+    if (state.nativeHls) {
+      // Safari meldet keinen HTTP-Status. Netzwerk- und Quellfehler (2, 4)
+      // bekommen deshalb genau einen Erneuerungsversuch.
+      v.addEventListener("error", function () {
+        if (v.error && (v.error.code === 2 || v.error.code === 4)) refreshSource();
+      });
+      attachSource(BOOT.videoUrl, null, false);
+      return;
+    }
+    loadHlsScript().then(function () {
+      if (!window.Hls || !window.Hls.isSupported()) {
+        showPlayerError();
+        return;
+      }
+      attachSource(BOOT.videoUrl, null, false);
+    }).catch(showPlayerError);
   }
 
   // Springt zur Stelle, startet die Wiedergabe aber NICHT — wie in Frame.io.
@@ -307,69 +396,6 @@
     });
   }
 
-  /* ---------- Download ---------- */
-
-  function isSameOrigin(url) {
-    try {
-      return new URL(url, window.location.href).origin === window.location.origin;
-    } catch (e) { return false; }
-  }
-
-  function downloadVideo(btn) {
-    var url = BOOT.videoUrl;
-    var name = (url.split("/").pop() || "video.mp4").split("?")[0];
-
-    // Liegt das Video auf demselben Server, macht der Browser das selbst:
-    // Apache streamt, der Fortschritt landet in der Download-Leiste. Der
-    // fetch-Weg unten puffert die ganze Datei im Speicher und lässt den Tab
-    // bei großen Dateien kippen — er bleibt deshalb dem Fremd-Host vorbehalten,
-    // wo ein `download`-Attribut wirkungslos wäre.
-    if (isSameOrigin(url)) {
-      var a = document.createElement("a");
-      a.href = url;
-      a.download = name;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      return;
-    }
-
-    btn.disabled = true;
-    fetch(url).then(function (r) {
-      if (!r.ok) throw new Error("Download fehlgeschlagen (" + r.status + ")");
-      var total = Number(r.headers.get("content-length")) || 0;
-      var reader = r.body.getReader();
-      var chunks = [];
-      var received = 0;
-      function pump() {
-        return reader.read().then(function (res) {
-          if (res.done) return;
-          chunks.push(res.value);
-          received += res.value.length;
-          btn.textContent = total
-            ? "Lädt … " + Math.round(received / total * 100) + " %"
-            : "Lädt … " + Math.round(received / 1048576) + " MB";
-          return pump();
-        });
-      }
-      return pump().then(function () {
-        var blobUrl = URL.createObjectURL(new Blob(chunks, { type: "video/mp4" }));
-        var a = document.createElement("a");
-        a.href = blobUrl;
-        a.download = name;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(function () { URL.revokeObjectURL(blobUrl); }, 60000);
-      });
-    }).catch(function (e) {
-      window.alert(e.message);
-    }).finally(function () {
-      btn.disabled = false;
-      btn.textContent = "Video herunterladen";
-    });
-  }
-
   /* ---------- Polling ---------- */
 
   function startPolling() {
@@ -409,9 +435,6 @@
     $("add-general").addEventListener("click", function () { openComposer(null); });
     $("cancel").addEventListener("click", closeComposer);
     $("send").addEventListener("click", submitComment);
-
-    var dl = $("download");
-    if (dl) dl.addEventListener("click", function () { downloadVideo(dl); });
 
     initPlayer();
     loadReview(false)
