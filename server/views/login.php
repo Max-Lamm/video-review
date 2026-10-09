@@ -12,4 +12,4 @@
     </form>
   </div>
 </main>
-<script src="/assets/login.js" defer></script>
+<script src="<?= e(asset_url('login.js')) ?>" defer></script>

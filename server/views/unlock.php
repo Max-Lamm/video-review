@@ -15,4 +15,4 @@
     </form>
   </div>
 </main>
-<script src="/assets/unlock.js" defer></script>
+<script src="<?= e(asset_url('unlock.js')) ?>" defer></script>

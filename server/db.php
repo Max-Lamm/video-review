@@ -188,6 +188,16 @@ function read_json_body(): array {
     return is_array($decoded) ? $decoded : [];
 }
 
+/**
+ * URL einer Datei in assets/ mit Änderungszeit als Version. Nach einem Deploy
+ * ist die URL neu, und kein Browser hält eine alte Fassung fest. Safari hatte
+ * vor dem no-cache-Header style.css vom August heuristisch gecacht.
+ */
+function asset_url(string $file): string {
+    $mtime = @filemtime(__DIR__ . '/assets/' . $file);
+    return '/assets/' . $file . ($mtime ? '?v=' . $mtime : '');
+}
+
 function e(?string $s): string {
     return htmlspecialchars($s ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }

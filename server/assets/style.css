@@ -24,6 +24,8 @@
 }
 
 :root {
+  /* Native Teile (Select-Listen, Scrollbalken, Datei-Feld) dunkel zeichnen. */
+  color-scheme: dark;
   --bg:           #1a1a1a;
   --bg-dark:      #141414;
   --bg-card:      #222222;
@@ -297,6 +299,27 @@ input, textarea {
   padding: 0.55rem 0.75rem;
 }
 input:focus, textarea:focus { outline: none; border-color: var(--accent); }
+
+/* Eigener Pfeil statt des System-Selects, damit Chrome und Safari gleich aussehen. */
+select {
+  font: inherit;
+  width: 100%;
+  background-color: var(--bg-dark);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23999999' stroke-width='1.6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.8rem center;
+  background-size: 12px 8px;
+  color: var(--text-white);
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  padding: 0.55rem 2.4rem 0.55rem 0.75rem;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+select:hover { border-color: var(--text-light); }
+select:focus { outline: none; border-color: var(--accent); }
+select option { background: var(--bg-dark); color: var(--text-white); }
 textarea { resize: vertical; min-height: 5rem; line-height: 1.6; }
 
 label {

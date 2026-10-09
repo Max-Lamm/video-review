@@ -66,4 +66,4 @@
     'isAdmin'  => (bool)$isAdmin,
     'csrf'     => $csrf,
 ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
-<script src="/assets/app.js" defer></script>
+<script src="<?= e(asset_url('app.js')) ?>" defer></script>
