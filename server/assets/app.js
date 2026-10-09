@@ -26,6 +26,10 @@
     currentTime: 0,
     duration: 0,
     composerTime: null,          // null = allgemeiner Kommentar ohne Zeitstempel
+    stamped: false,              // Zeitstempel für den aktuellen Entwurf schon gesetzt
+    wasPlaying: false,           // lief das Video, bevor der Kunde zu tippen anfing?
+    bubbleFor: null,             // Kommentar-ID, deren Sprechblase gerade offen ist
+    lastPointer: "mouse",        // "touch": erster Tipp zeigt die Sprechblase, zweiter springt
     pollTimer: null,
     hideDone: localStorage.getItem(LS_HIDE_DONE) === "1",
     expanded: {}                 // Kommentar-IDs, die ausgeklappt sind
@@ -254,15 +258,16 @@
       : state.comments;
 
     if (!state.comments.length) {
-      wrap.innerHTML = '<p class="muted">Noch keine Kommentare. Spiel das Video ab und klicke ' +
-        '„Kommentar an aktueller Stelle", um Feedback zu geben.</p>';
+      wrap.innerHTML = '<p class="muted">Noch keine Kommentare. Spiel das Video ab und schreib unten ' +
+        'los. Das Video hält an der Stelle an, an der du zu tippen anfängst.</p>';
     } else if (!list.length) {
       wrap.innerHTML = '<p class="muted">Alle Kommentare sind erledigt.</p>';
     } else {
       wrap.innerHTML = list.map(function (c) {
         var initial = esc((c.author || "?").trim().charAt(0).toUpperCase());
         var expanded = !!state.expanded[c.id];
-        return '<article class="comment' + (c.done ? " is-done" : "") + '" data-id="' + c.id + '">' +
+        return '<article class="comment' + (c.done ? " is-done" : "") + (c.t != null ? " is-seekable" : "") +
+          '" data-id="' + c.id + '"' + (c.t != null ? ' data-t="' + Number(c.t) + '"' : '') + '>' +
           '<div class="comment__avatar">' + initial + '</div>' +
           '<div class="comment__main">' +
             '<div class="comment__head">' +
@@ -298,6 +303,17 @@
         renderComments();
       });
       body.insertAdjacentElement("afterend", btn);
+    });
+
+    // Die ganze Karte springt zur Stelle. Knöpfe behalten ihre eigene Aufgabe,
+    // und wer Text markiert, will kopieren, nicht springen.
+    wrap.querySelectorAll(".comment[data-t]").forEach(function (card) {
+      card.addEventListener("click", function (ev) {
+        if (ev.target.closest("button, a")) return;
+        var sel = window.getSelection && window.getSelection();
+        if (sel && !sel.isCollapsed && card.contains(sel.anchorNode)) return;
+        seekTo(Number(card.getAttribute("data-t")));
+      });
     });
 
     wrap.querySelectorAll("[data-seek]").forEach(function (b) {
@@ -339,6 +355,7 @@
   function renderMarkers() {
     var bar = $("markers");
     if (!bar) return;
+    hideBubble();
     bar.querySelectorAll(".marker").forEach(function (m) { m.remove(); });
     if (!state.duration) return;
 
@@ -349,8 +366,31 @@
       var dot = document.createElement("button");
       dot.className = "marker" + (c.done ? " is-done" : "");
       dot.style.left = pct + "%";
-      dot.title = fmtTime(c.t) + " – " + (c.author || "");
+      dot.setAttribute("aria-label", fmtTime(c.t) + ", " + (c.author || ""));
+
+      // Hover nur mit Maus oder Stift. Touch löst auch pointerenter aus,
+      // dort übernimmt der Klick-Handler die Sprechblase.
+      dot.addEventListener("pointerenter", function (ev) {
+        if (ev.pointerType !== "touch") showBubble(c, dot);
+      });
+      dot.addEventListener("pointerleave", function (ev) {
+        if (ev.pointerType !== "touch") hideBubble();
+      });
+      dot.addEventListener("pointerdown", function (ev) { state.lastPointer = ev.pointerType; });
+      // Nur Tastatur-Fokus zeigt die Sprechblase. Ein Tipp fokussiert in
+      // Chrome auch, dann wäre der erste Tipp schon der Sprung.
+      dot.addEventListener("focus", function () {
+        if (dot.matches(":focus-visible")) showBubble(c, dot);
+      });
+      dot.addEventListener("blur", hideBubble);
+
       dot.addEventListener("click", function () {
+        if (state.lastPointer === "touch" && state.bubbleFor !== c.id) {
+          showBubble(c, dot);
+          return;
+        }
+        state.lastPointer = "mouse";
+        hideBubble();
         seekTo(Number(c.t));
         var card = document.querySelector('.comment[data-id="' + c.id + '"]');
         var cont = $("comments");
@@ -369,43 +409,105 @@
     });
   }
 
-  /* ---------- Composer ---------- */
-
-  function openComposer(t) {
-    state.composerTime = (t == null ? null : Math.floor(t));
-    var chip = $("chip");
-    if (state.composerTime == null) {
-      chip.hidden = true;
-    } else {
-      chip.hidden = false;
-      chip.innerHTML = "bei " + fmtTime(state.composerTime) +
-        ' <button type="button" title="Zeitstempel entfernen" id="chip-x">×</button>';
-      $("chip-x").addEventListener("click", function () {
-        state.composerTime = null;
-        chip.hidden = true;
-      });
-    }
-    $("form").hidden = false;
-    $("form-error").textContent = "";
-    var name = $("author");
-    (name.value ? $("body") : name).focus();
+  // Die Sprechblase steht unter der Leiste, nicht über dem Bild. Sie bleibt
+  // innerhalb der Leiste, auch bei Punkten ganz am Rand.
+  function showBubble(c, dot) {
+    var bubble = $("bubble");
+    var bar = $("markers");
+    if (!bubble || !bar) return;
+    var text = String(c.body || "");
+    if (text.length > 80) text = text.slice(0, 80).trim() + " …";
+    bubble.innerHTML = '<span class="bubble__head"><strong>' + fmtTime(c.t) + '</strong> ' +
+      esc(c.author) + '</span>' + esc(text);
+    bubble.hidden = false;
+    var barW = bar.clientWidth;
+    var x = dot.offsetLeft;
+    var w = bubble.offsetWidth;
+    var left = Math.min(Math.max(0, x - w / 2), Math.max(0, barW - w));
+    bubble.style.left = left + "px";
+    bubble.style.setProperty("--arrow-x", (x - left) + "px");
+    state.bubbleFor = c.id;
   }
 
-  function closeComposer() {
-    $("form").hidden = true;
-    $("body").value = "";
-    $("form-error").textContent = "";
+  function hideBubble() {
+    var bubble = $("bubble");
+    if (bubble) bubble.hidden = true;
+    state.bubbleFor = null;
+  }
+
+  /* ---------- Composer ---------- */
+
+  // Der erste Tastendruck hält das Video an und friert die Stelle ein.
+  function stampIfNeeded() {
+    var hasText = $("body").value.trim() !== "";
+    if (!hasText) {
+      // Feld wieder leer: der nächste Entwurf bekommt eine neue Stelle.
+      if (state.stamped) resetDraft();
+      return;
+    }
+    if (state.stamped) return;
+    state.stamped = true;
+    var v = state.videoEl;
+    state.wasPlaying = !!(v && !v.paused && !v.ended);
+    if (v) { try { v.pause(); } catch (e) { /* noch nicht bereit */ } }
+    setComposerTime(v ? (v.currentTime || 0) : 0);
+  }
+
+  function setComposerTime(t) {
+    var chip = $("chip");
+    state.composerTime = (t == null ? null : Math.floor(t));
+    if (state.composerTime == null) {
+      chip.hidden = true;
+      return;
+    }
+    chip.hidden = false;
+    chip.innerHTML = "bei " + fmtTime(state.composerTime) +
+      ' <button type="button" title="Ohne Zeitstempel senden" id="chip-x">×</button>';
+    $("chip-x").addEventListener("click", function () {
+      setComposerTime(null);
+      $("body").focus();
+    });
+  }
+
+  function resetDraft() {
+    state.stamped = false;
+    state.wasPlaying = false;
+    setComposerTime(null);
+  }
+
+  // Mit gespeichertem Namen zeigt die Seite nur „als Max · ändern".
+  function showName() {
+    var name = localStorage.getItem(LS_NAME) || "";
+    $("author").value = name;
+    $("author").hidden = !!name;
+    $("as").hidden = !name;
+    $("as-name").textContent = name;
+  }
+
+  var sentTimer = null;
+  function flashSent() {
+    var el = $("sent");
+    el.textContent = "Gesendet ✓";
+    el.classList.add("is-visible");
+    clearTimeout(sentTimer);
+    sentTimer = setTimeout(function () { el.classList.remove("is-visible"); }, 2000);
   }
 
   function submitComment() {
     var name = $("author").value.trim();
     var text = $("body").value.trim();
     var errEl = $("form-error");
-    if (!name) { errEl.textContent = "Bitte Namen angeben."; return; }
+    if (!name) {
+      errEl.textContent = "Bitte Namen angeben.";
+      $("author").hidden = false;
+      $("as").hidden = true;
+      $("author").focus();
+      return;
+    }
     if (!text) { errEl.textContent = "Bitte einen Kommentar schreiben."; return; }
 
-    localStorage.setItem(LS_NAME, name);
     var btn = $("send");
+    if (btn.disabled) return;
     btn.disabled = true;
     errEl.textContent = "";
 
@@ -413,14 +515,45 @@
       method: "POST",
       body: { author: name, t: state.composerTime, body: text }
     }).then(function (c) {
+      localStorage.setItem(LS_NAME, name);
+      showName();
       state.comments.push(c);
       sortComments();
-      closeComposer();
       renderComments();
+      var resume = state.wasPlaying;
+      $("body").value = "";
+      resetDraft();
+      flashSent();
+      if (resume && state.videoEl) state.videoEl.play().catch(function () {});
     }).catch(function (e) {
       errEl.textContent = e.message;
     }).finally(function () {
       btn.disabled = false;
+    });
+  }
+
+  /* ---------- Download-Menü ---------- */
+
+  function initDownloadMenu() {
+    var toggle = $("dl-toggle");
+    var list = $("dl-list");
+    if (!toggle || !list) return;
+    function setOpen(open) {
+      list.hidden = !open;
+      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    }
+    toggle.addEventListener("click", function () { setOpen(list.hidden); });
+    list.addEventListener("click", function (ev) {
+      if (ev.target.closest("a")) setOpen(false);
+    });
+    document.addEventListener("click", function (ev) {
+      if (!list.hidden && !ev.target.closest(".dlmenu")) setOpen(false);
+    });
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape" && !list.hidden) {
+        setOpen(false);
+        toggle.focus();
+      }
     });
   }
 
@@ -430,11 +563,11 @@
     if (state.pollTimer) clearInterval(state.pollTimer);
     state.pollTimer = setInterval(function () {
       if (document.visibilityState !== "visible") return;
-      // Nicht neu zeichnen, während jemand tippt — sonst verschwindet der
-      // halbfertige Kommentar unter den Händen.
-      var formOpen = !$("form").hidden;
+      // Nicht neu zeichnen, während jemand tippt. Sonst springt die Liste
+      // unter den Händen, und eine offene Sprechblase verschwindet.
+      var typing = $("body").value.trim() !== "";
       loadReview(true).then(function (changed) {
-        if (changed && !formOpen) renderComments();
+        if (changed && !typing) renderComments();
       });
     }, 15000);
   }
@@ -442,7 +575,7 @@
   /* ---------- Start ---------- */
 
   function init() {
-    $("author").value = localStorage.getItem(LS_NAME) || "";
+    showName();
 
     var toggleBtn = $("toggle-done");
     function updateToggle() {
@@ -456,13 +589,34 @@
     });
     updateToggle();
 
-    $("add-at").addEventListener("click", function () {
-      if (state.videoEl) { try { state.videoEl.pause(); } catch (e) {} }
-      openComposer(state.currentTime);
+    var body = $("body");
+    body.addEventListener("input", stampIfNeeded);
+    body.addEventListener("keydown", function (ev) {
+      // isComposing: Enter bestätigt bei Umlaut- und IME-Eingabe nur das Zeichen.
+      if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) {
+        ev.preventDefault();
+        submitComment();
+      }
     });
-    $("add-general").addEventListener("click", function () { openComposer(null); });
-    $("cancel").addEventListener("click", closeComposer);
+    $("author").addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" && !ev.isComposing) {
+        ev.preventDefault();
+        if (body.value.trim()) submitComment();
+        else body.focus();
+      }
+    });
+    $("as-edit").addEventListener("click", function () {
+      $("as").hidden = true;
+      $("author").hidden = false;
+      $("author").focus();
+      $("author").select();
+    });
     $("send").addEventListener("click", submitComment);
+    // Ein Tipp neben die Leiste schließt die Sprechblase auf Touch-Geräten.
+    document.addEventListener("pointerdown", function (ev) {
+      if (state.bubbleFor != null && !ev.target.closest(".marker")) hideBubble();
+    });
+    initDownloadMenu();
 
     initPlayer();
     loadReview(false)

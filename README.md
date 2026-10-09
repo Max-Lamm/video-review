@@ -128,12 +128,28 @@ mit derselben Datei macht an der alten Stelle weiter. Danach encodet Bunny,
 der Admin zeigt „Wird verarbeitet …" und fragt alle 15 Sekunden nach. Bei
 „Bereit" erscheint der Link zum Kopieren.
 
-Download-Optionen pro Review: kein Download, Ansichtskopie (MP4 bis 1080p)
-oder Originaldatei. Nachträglich ändert „Bearbeiten" die Option. Der Download-Knopf leitet auf eine signierte Bunny-URL
+Download-Optionen pro Review: kein Download, Ansichtskopie (MP4 bis 1080p),
+Originaldatei oder beides. Bei „beides" öffnet der Knopf „Download" ein Menü,
+und der Kunde wählt MP4 oder Original (`/download?file=mp4|original`).
+Nachträglich ändert „Bearbeiten" die Option. Der Download-Knopf leitet auf eine signierte Bunny-URL
 weiter, die 10 Minuten gilt.
 
 Video-URLs im Player gelten 6 Stunden (`VIDEO_URL_TTL`). Läuft eine URL ab,
 während die Seite offen ist, holt der Player still eine neue.
+
+## Kommentieren
+
+Das Textfeld unter dem Video ist immer offen. Der erste Tastendruck hält das
+Video an und friert die Stelle als Chip ein („bei 0:14 ×"). Das × macht daraus
+einen allgemeinen Kommentar ohne Zeitstempel. Enter sendet, Shift+Enter macht
+eine neue Zeile (am Handy sendet Enter immer). Nach dem Senden läuft das Video
+nur weiter, wenn es vor dem Tippen lief. Der Name steht nach dem ersten
+Kommentar im Browser und lässt sich über „ändern" anpassen.
+
+Ein Klick auf eine Kommentarkarte springt zur Stelle, ohne Autoplay. Die Punkte
+unter dem Video zeigen beim Hover eine Sprechblase mit Timecode, Name und
+Textanfang. Auf Touch-Geräten zeigt der erste Tipp die Sprechblase, der zweite
+springt.
 
 ## Review bearbeiten und EDL-Export
 

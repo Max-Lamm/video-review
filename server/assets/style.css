@@ -215,8 +215,41 @@ code {
   cursor: pointer;
   transition: transform var(--transition);
 }
-.marker:hover { transform: scale(1.35); }
+.marker:hover, .marker:focus-visible { transform: scale(1.35); outline: none; }
 .marker.is-done { background: var(--text-light); }
+
+/* Sprechblase unter der Leiste. Sie liegt nie über dem Bild. */
+.bubble {
+  position: absolute;
+  top: 26px;
+  z-index: 5;
+  width: max-content;
+  max-width: min(22rem, 100%);
+  padding: 0.5rem 0.7rem;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.bubble::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: var(--arrow-x, 50%);
+  width: 8px; height: 8px;
+  margin-left: -4px;
+  background: var(--bg-raised);
+  border-left: 1px solid var(--border-strong);
+  border-top: 1px solid var(--border-strong);
+  transform: rotate(45deg);
+}
+.bubble__head { display: block; color: var(--text-light); font-size: 0.75rem; margin-bottom: 0.15rem; }
+.bubble__head strong { color: var(--text-white); }
 
 /* ---------- Formulare & Buttons ---------- */
 
@@ -362,11 +395,65 @@ label.radio {
   padding: 1rem;
   margin-top: 1rem;
 }
-.composer__row { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
-.composer__row--tight { margin-bottom: 0.6rem; }
-.composer__row > input { flex: 1; min-width: 10rem; }
-.composer__form { margin-top: 0.9rem; }
+/* Ein display-Wert würde sonst das hidden-Attribut aushebeln. */
+.composer [hidden], .markers [hidden] { display: none; }
+.composer__meta {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: 2.3rem;
+  margin-bottom: 0.6rem;
+  font-size: 0.85rem;
+  color: var(--text-light);
+}
+.composer__as strong { color: var(--text-white); font-weight: 600; }
+.composer > #author { margin-bottom: 0.6rem; }
+.composer textarea { min-height: 3.4rem; }
+.composer__sent {
+  color: var(--text-white);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+.composer__sent.is-visible { opacity: 1; }
 .composer__dl { margin-left: auto; }
+
+.linkbtn {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--text-light);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.linkbtn:hover { color: var(--text-white); }
+
+/* Download-Menü bei „beides". */
+.dlmenu { position: relative; }
+.dlmenu__list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 5;
+  min-width: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 0.3rem;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.dlmenu__list a {
+  padding: 0.45rem 0.8rem;
+  color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+  border-radius: 3px;
+  font-size: 0.85rem;
+}
+.dlmenu__list a:hover, .dlmenu__list a:focus-visible { background: var(--border-strong); color: var(--text-white); outline: none; }
 .composer__actions {
   display: flex;
   gap: 0.6rem;
@@ -421,6 +508,8 @@ label.radio {
   padding: 0.8rem 0.9rem;
   transition: border-color 0.4s ease;
 }
+.comment.is-seekable { cursor: pointer; transition: border-color 0.4s ease, background var(--transition); }
+.comment.is-seekable:hover { background: var(--bg-raised); }
 .comment.is-flash { border-left-color: var(--accent); }
 .comment.is-done  { opacity: 0.5; }
 
@@ -547,4 +636,5 @@ label.radio {
   /* Sobald die Knöpfe untereinander stehen, sieht der rechtsbündige
      Download-Knopf aus wie ein Versehen. */
   .composer__dl { margin-left: 0; }
+  .dlmenu__list { right: auto; left: 0; }
 }

@@ -15,30 +15,36 @@
       </div>
       <p class="error" id="player-error" hidden>Das Video lässt sich gerade nicht laden. Bitte lade die Seite neu.</p>
 
-      <div class="markers" id="markers"><div class="markers__track"></div></div>
+      <div class="markers" id="markers">
+        <div class="markers__track"></div>
+        <div class="bubble" id="bubble" hidden></div>
+      </div>
 
       <div class="composer">
-        <div class="composer__row">
-          <button class="btn" id="add-at">Kommentar an aktueller Stelle</button>
-          <button class="btn btn--quiet" id="add-general">Allgemeiner Kommentar</button>
-          <?php if ($project['download'] !== 'off'): ?>
+        <div class="composer__meta">
+          <span class="timechip" id="chip" hidden></span>
+          <span class="composer__as" id="as" hidden>als <strong id="as-name"></strong> · <button type="button" class="linkbtn" id="as-edit">ändern</button></span>
+          <span class="composer__sent" id="sent" aria-live="polite"></span>
+          <?php if ($project['download'] === 'both'): ?>
+            <div class="dlmenu composer__dl">
+              <button type="button" class="btn btn--quiet" id="dl-toggle" aria-haspopup="true" aria-expanded="false">Download ▾</button>
+              <div class="dlmenu__list" id="dl-list" hidden>
+                <a href="/api/review/<?= e($slug) ?>/download?file=mp4">MP4 (bis 1080p)</a>
+                <a href="/api/review/<?= e($slug) ?>/download?file=original">Original</a>
+              </div>
+            </div>
+          <?php elseif ($project['download'] !== 'off'): ?>
             <a class="btn btn--quiet composer__dl" href="/api/review/<?= e($slug) ?>/download">
               <?= $project['download'] === 'original' ? 'Original herunterladen' : 'Video herunterladen' ?>
             </a>
           <?php endif; ?>
         </div>
-
-        <div class="composer__form" id="form" hidden>
-          <div class="composer__row composer__row--tight">
-            <span class="timechip" id="chip" hidden></span>
-            <input id="author" placeholder="Dein Name" maxlength="60" autocomplete="name">
-          </div>
-          <textarea id="body" placeholder="Dein Feedback zu dieser Stelle …" maxlength="2000"></textarea>
-          <div class="composer__actions">
-            <span class="error" id="form-error"></span>
-            <button class="btn btn--ghost" id="cancel">Abbrechen</button>
-            <button class="btn" id="send">Kommentar senden</button>
-          </div>
+        <input id="author" placeholder="Dein Name" maxlength="60" autocomplete="name">
+        <textarea id="body" rows="2" maxlength="2000"
+          placeholder="Kommentar schreiben, Enter sendet"></textarea>
+        <div class="composer__actions">
+          <span class="error" id="form-error"></span>
+          <button class="btn" id="send">Senden</button>
         </div>
       </div>
     </div>
