@@ -47,7 +47,7 @@ function handle_list_projects(): never {
     $projects = db_all('SELECT * FROM projects ORDER BY created_at DESC');
     $out = [];
     foreach ($projects as $p) {
-        $p = refresh_video_status($p);
+        $p = backfill_fps(refresh_video_status($p));
         $counts = db_one(
             'SELECT COUNT(*) AS total, SUM(CASE WHEN done = 0 THEN 1 ELSE 0 END) AS open
                FROM comments WHERE project_id = :pid',
@@ -61,6 +61,10 @@ function handle_list_projects(): never {
             'download'      => $p['download'],
             'has_password'  => $p['password_hash'] !== null,
             'created_at'    => $p['created_at'],
+            'fps'            => $p['fps'] === null ? null : (float)$p['fps'],
+            'start_tc'       => $p['start_tc'],
+            'view_count'     => (int)$p['view_count'],
+            'last_viewed_at' => $p['last_viewed_at'],
             'comment_count' => (int)($counts['total'] ?? 0),
             'open_count'    => (int)($counts['open'] ?? 0),
         ];

@@ -81,6 +81,33 @@ function refresh_video_status(array $p): array {
         db_run('UPDATE projects SET video_status = :s WHERE id = :id', [':s' => $info['status'], ':id' => (int)$p['id']]);
         $p['video_status'] = $info['status'];
     }
+    // Die Framerate braucht nur der EDL-Export. Bunny kennt sie, sobald das Encoding fertig ist.
+    if ($info['status'] === 'ready' && $info['framerate'] !== null && $p['fps'] === null) {
+        db_run('UPDATE projects SET fps = :f WHERE id = :id', [':f' => $info['framerate'], ':id' => (int)$p['id']]);
+        $p['fps'] = $info['framerate'];
+    }
+    return $p;
+}
+
+/**
+ * Holt die Framerate für Reviews nach, die schon fertig sind, aber keine
+ * haben (alle Reviews aus Phase 1). Läuft nur in der Admin-Liste, nie auf
+ * der Kundenseite: liefert Bunny keinen Wert, käme sonst jeder Kundenaufruf
+ * mit einer Bunny-Anfrage.
+ */
+function backfill_fps(array $p): array {
+    if ($p['video_status'] !== 'ready' || $p['fps'] !== null) {
+        return $p;
+    }
+    try {
+        $info = bunny_video_info($p['bunny_guid']);
+    } catch (BunnyError $e) {
+        return $p;
+    }
+    if ($info['framerate'] !== null) {
+        db_run('UPDATE projects SET fps = :f WHERE id = :id', [':f' => $info['framerate'], ':id' => (int)$p['id']]);
+        $p['fps'] = $info['framerate'];
+    }
     return $p;
 }
 

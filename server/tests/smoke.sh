@@ -224,6 +224,28 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     check "Seite zeigt Download-Link" 1 "$(curl -s "$BASE/r/$SLUG1" | grep -c "/api/review/$SLUG1/download")"
     check "Seite ohne Download-Link" 0 "$(curl -s "$BASE/r/$SLUG5" | grep -c "/download")"
 
+    echo
+    echo "Framerate"
+    P7="$(create_project '{"title":"smoke-fps","download":"off"}')"
+    ID7="$(echo "$P7" | jfield id)"
+    GUID7="$(echo "$P7" | jfield upload.guid)"
+    auth_code -X POST "$BASE/admin/projects/$ID7/uploaded" > /dev/null
+    fake_status "$GUID7" '{"status":4,"framerate":23.976}'
+    check "fps beim Wechsel auf ready" 23.976 "$(project_field "$ID7" fps)"
+    check "Start-TC Standard" 01:00:00:00 "$(project_field "$ID7" start_tc)"
+
+    # Review aus Phase 1: schon ready, Bunny lieferte damals keine Framerate.
+    P8="$(create_project '{"title":"smoke-fps-alt","download":"off"}')"
+    ID8="$(echo "$P8" | jfield id)"
+    GUID8="$(echo "$P8" | jfield upload.guid)"
+    auth_code -X POST "$BASE/admin/projects/$ID8/uploaded" > /dev/null
+    fake_status "$GUID8" '{"status":4,"framerate":0}'
+    check "fps fehlt bei Bunny" "" "$(project_field "$ID8" fps)"
+    fake_status "$GUID8" '{"framerate":25}'
+    check "fps nachgeholt" 25 "$(project_field "$ID8" fps)"
+    auth_code -X POST "$BASE/admin/projects/$ID7/delete" > /dev/null
+    auth_code -X POST "$BASE/admin/projects/$ID8/delete" > /dev/null
+
     # --- weitere angemeldete Tests hier einfügen ---
 
     auth_code -X POST "$BASE/admin/projects/$ID1/delete" > /dev/null   # aufräumen
