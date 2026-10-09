@@ -526,6 +526,20 @@ label.radio {
   color: var(--bg);
 }
 
+.dialog {
+  width: min(32rem, calc(100% - 2rem));
+  padding: 1.5rem;
+  background: var(--bg-card);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+}
+.dialog::backdrop { background: rgba(0, 0, 0, 0.7); }
+.dialog h2 { margin-top: 0; }
+.dialog #edit-pw { margin-top: 0.5rem; }
+/* Ein display-Wert auf input oder div würde sonst das hidden-Attribut aushebeln. */
+.dialog [hidden] { display: none; }
+
 @media (max-width: 620px) {
   .app { padding: 0 0.75rem 3rem; }
   .card { padding: 1rem; }

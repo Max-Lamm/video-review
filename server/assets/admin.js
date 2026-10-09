@@ -2,6 +2,8 @@ const BOOT = JSON.parse(document.getElementById("boot").textContent);
 const $ = (id) => document.getElementById(id);
 let shareBase = "";
 let pollTimer = null;
+let projectsById = {};
+let editId = null;
 
 const STATUS_LABEL = {
   uploading: "Upload offen",
@@ -9,12 +11,6 @@ const STATUS_LABEL = {
   ready: "Bereit",
   failed: "Fehler bei Bunny"
 };
-
-const DOWNLOAD_OPTIONS = [
-  ["off", "Kein Download"],
-  ["mp4", "Ansichtskopie"],
-  ["original", "Original"]
-];
 
 function esc(s) {
   return String(s == null ? "" : s)
@@ -26,6 +22,12 @@ function fmtDate(iso) {
   try {
     const d = new Date(iso);
     return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+  } catch (e) { return ""; }
+}
+
+function fmtDateTime(iso) {
+  try {
+    return new Date(iso).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   } catch (e) { return ""; }
 }
 
@@ -133,13 +135,6 @@ async function uploadToProject(file, projectId, sig) {
 
 /* ---------- Projektliste ---------- */
 
-function downloadSelect(p) {
-  return '<select data-dl="' + p.id + '" title="Download für den Kunden">' +
-    DOWNLOAD_OPTIONS.map(function (o) {
-      return '<option value="' + o[0] + '"' + (p.download === o[0] ? " selected" : "") + '>' + o[1] + '</option>';
-    }).join("") + '</select>';
-}
-
 function rowActions(p) {
   let html = "";
   if (p.video_status === "ready") {
@@ -150,7 +145,10 @@ function rowActions(p) {
     html += '<label class="btn btn--quiet">Upload fortsetzen' +
             '<input type="file" hidden data-resume="' + p.id + '"></label>';
   }
-  html += downloadSelect(p);
+  if (p.fps !== null) {
+    html += '<a class="btn btn--quiet" href="/admin/projects/' + p.id + '/edl">EDL</a>';
+  }
+  html += '<button class="btn btn--quiet" data-edit="' + p.id + '">Bearbeiten</button>';
   html += '<button class="btn btn--ghost" data-del="' + p.id + '" data-title="' + esc(p.title) + '">' +
           (p.video_status === "uploading" ? "Verwerfen" : "Löschen") + '</button>';
   return html;
@@ -163,6 +161,8 @@ function renderProjects() {
   return api("/admin/projects").then(function (data) {
     shareBase = data.share_base;
     const projects = data.projects || [];
+    projectsById = {};
+    projects.forEach(function (p) { projectsById[p.id] = p; });
 
     if (!projects.length) {
       wrap.innerHTML = '<h2>Reviews</h2><p class="muted">Noch keine Reviews angelegt.</p>';
@@ -170,7 +170,7 @@ function renderProjects() {
     }
 
     wrap.innerHTML = '<h2>Reviews</h2><table class="table">' +
-      '<thead><tr><th>Titel</th><th class="hide-sm">Erstellt</th><th>Status</th><th>Kommentare</th><th></th></tr></thead><tbody>' +
+      '<thead><tr><th>Titel</th><th class="hide-sm">Erstellt</th><th>Status</th><th>Kommentare</th><th class="hide-sm">Aufrufe</th><th></th></tr></thead><tbody>' +
       projects.map(function (p) {
         return '<tr>' +
           '<td><strong>' + esc(p.title) + '</strong>' +
@@ -179,6 +179,8 @@ function renderProjects() {
           '<td>' + esc(STATUS_LABEL[p.video_status] || p.video_status) + '</td>' +
           '<td>' + p.comment_count +
             (p.open_count ? ' <span class="badge">' + p.open_count + ' offen</span>' : '') + '</td>' +
+          '<td class="hide-sm">' + p.view_count +
+            (p.last_viewed_at ? '<br><span class="muted">zuletzt ' + esc(fmtDateTime(p.last_viewed_at)) + '</span>' : '') + '</td>' +
           '<td><div class="row-actions">' + rowActions(p) + '</div></td>' +
         '</tr>';
       }).join("") +
@@ -202,16 +204,9 @@ function renderProjects() {
       });
     });
 
-    wrap.querySelectorAll("select[data-dl]").forEach(function (s) {
-      const before = s.value;
-      s.addEventListener("change", function () {
-        api("/admin/projects/" + s.getAttribute("data-dl") + "/download", {
-          method: "POST",
-          body: { download: s.value }
-        }).catch(function (e) {
-          s.value = before;
-          window.alert(e.message);
-        });
+    wrap.querySelectorAll("[data-edit]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        openEdit(projectsById[b.getAttribute("data-edit")]);
       });
     });
 
@@ -248,6 +243,54 @@ function renderProjects() {
     wrap.innerHTML = '<p class="error">' + esc(e.message) + '</p>';
   });
 }
+
+/* ---------- Review bearbeiten ---------- */
+
+function openEdit(p) {
+  editId = p.id;
+  $("edit-title").value = p.title;
+  $("edit-dl").value = p.download;
+  $("edit-tc").value = p.start_tc;
+  $("edit-fps").value = "";
+  $("edit-fps-row").hidden = p.fps !== null;
+  $("edit-pw-action").value = "keep";
+  $("edit-pw").value = "";
+  $("edit-pw").hidden = true;
+  $("edit-error").textContent = "";
+  $("edit").showModal();
+}
+
+$("edit-pw-action").addEventListener("change", function () {
+  $("edit-pw").hidden = $("edit-pw-action").value !== "set";
+  if (!$("edit-pw").hidden) $("edit-pw").focus();
+});
+
+$("edit-cancel").addEventListener("click", function () { $("edit").close(); });
+
+$("edit-form").addEventListener("submit", async function (ev) {
+  ev.preventDefault();
+  const body = {
+    title: $("edit-title").value.trim(),
+    download: $("edit-dl").value,
+    start_tc: $("edit-tc").value.trim(),
+    password_action: $("edit-pw-action").value,
+    password: $("edit-pw").value
+  };
+  const fps = $("edit-fps").value.trim().replace(",", ".");
+  if (!$("edit-fps-row").hidden && fps !== "") body.fps = fps;
+
+  $("edit-save").disabled = true;
+  $("edit-error").textContent = "";
+  try {
+    await api("/admin/projects/" + editId, { method: "POST", body: body });
+    $("edit").close();
+    renderProjects();
+  } catch (e) {
+    $("edit-error").textContent = e.message;
+  } finally {
+    $("edit-save").disabled = false;
+  }
+});
 
 /* ---------- Neues Review anlegen ---------- */
 
