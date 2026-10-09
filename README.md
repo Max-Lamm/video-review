@@ -129,11 +129,27 @@ der Admin zeigt „Wird verarbeitet …" und fragt alle 15 Sekunden nach. Bei
 „Bereit" erscheint der Link zum Kopieren.
 
 Download-Optionen pro Review: kein Download, Ansichtskopie (MP4 bis 1080p)
-oder Originaldatei. Der Download-Knopf leitet auf eine signierte Bunny-URL
+oder Originaldatei. Nachträglich ändert „Bearbeiten" die Option. Der Download-Knopf leitet auf eine signierte Bunny-URL
 weiter, die 10 Minuten gilt.
 
 Video-URLs im Player gelten 6 Stunden (`VIDEO_URL_TTL`). Läuft eine URL ab,
 während die Seite offen ist, holt der Player still eine neue.
+
+## Review bearbeiten und EDL-Export
+
+Im Admin öffnet „Bearbeiten" die Einstellungen eines Reviews: Titel, Download, Passwort und Start-Timecode. Ein neues oder entferntes Passwort meldet alle Kunden ab, die das alte Passwort eingegeben haben.
+
+Die Framerate kommt von Bunny. Wenn Bunny keine liefert, zeigt der Dialog ein Feld dafür. Der Wert ist danach fest.
+
+EDL in Resolve importieren:
+
+1. Im Admin beim Review auf „EDL" klicken.
+2. In Resolve die Timeline öffnen. Ihr Start-Timecode muss zum Start-Timecode des Reviews passen (Standard `01:00:00:00`).
+3. *Timeline → Import → Timeline Markers from EDL* wählen und die Datei öffnen.
+
+Offene Kommentare werden rote Marker, erledigte grüne. Kommentare ohne Timecode fehlen. Der Timecode zählt immer Non-Drop-Frame.
+
+Die Spalte „Aufrufe" zählt jeden Aufruf der fertigen Kundenseite. Aufrufe des Admins, Link-Vorschauen (WhatsApp, iMessage, Slack) und die Passwortseite zählen nicht.
 
 ## Deploy
 
