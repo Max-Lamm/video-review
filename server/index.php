@@ -134,6 +134,11 @@ if (preg_match('#^/r/([a-z0-9]{10,32})$#', $path, $m)) {
     if ($project['video_status'] !== 'ready') {
         render_page(__DIR__ . '/views/processing.php', ['pageTitle' => $project['title'], 'project' => $project]);
     }
+    // Nur die fertige Kundenseite zählt. Passwort- und Verarbeitungsseite
+    // enden schon oben, der Betreiber und Link-Vorschauen zählen nicht.
+    if (!is_admin() && !is_link_preview((string)($_SERVER['HTTP_USER_AGENT'] ?? ''))) {
+        count_view((int)$project['id']);
+    }
     render_page(__DIR__ . '/views/review.php', [
         'pageTitle' => $project['title'],
         'slug'      => $m[1],

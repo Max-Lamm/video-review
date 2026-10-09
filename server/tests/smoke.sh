@@ -161,6 +161,8 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     GUID4="$(echo "$P4" | jfield upload.guid)"
     check "Liste zeigt Passwort" true "$(project_field "$ID4" has_password)"
     check "Seite fragt nach Passwort" 1 "$(curl -s "$BASE/r/$SLUG4" | grep -c '<h1>Passwort erforderlich')"
+    curl -s -o /dev/null -A 'Mozilla/5.0 (Macintosh) Smoke' "$BASE/r/$SLUG4"
+    check "Passwortseite zählt nicht" 0 "$(project_field "$ID4" view_count)"
     check "Kommentare lesen ohne Passwort" 403 "$(code "$BASE/api/review/$SLUG4")"
     check "Kommentar schreiben ohne Passwort" 403 \
       "$(code -X POST -H 'Content-Type: application/json' -d '{"author":"a","body":"b"}' "$BASE/api/review/$SLUG4/comments")"
@@ -189,6 +191,8 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     auth_code -X POST "$BASE/admin/projects/$ID5/uploaded" > /dev/null
     check "Video-URL vor Encoding" 409 "$(code "$BASE/api/review/$SLUG5/video-url")"
     check "Seite während Encoding" 1 "$(curl -s "$BASE/r/$SLUG5" | grep -c 'wird verarbeitet')"
+    curl -s -o /dev/null -A 'Mozilla/5.0 (Macintosh) Smoke' "$BASE/r/$SLUG5"
+    check "Verarbeitungsseite zählt nicht" 0 "$(project_field "$ID5" view_count)"
     fake_status "$GUID5" '{"status":4}'
     # Kein Admin-Aufruf dazwischen: die Kundenseite muss den Status selbst holen.
     check "Seite nach Encoding enthält Playlist" 1 "$(curl -s "$BASE/r/$SLUG5" | grep -c 'bcdn_token=HS256-')"
@@ -245,6 +249,19 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     check "fps nachgeholt" 25 "$(project_field "$ID8" fps)"
     auth_code -X POST "$BASE/admin/projects/$ID7/delete" > /dev/null
     auth_code -X POST "$BASE/admin/projects/$ID8/delete" > /dev/null
+
+    echo
+    echo "Aufrufe"
+    UA='Mozilla/5.0 (Macintosh) Smoke'
+    # Die Abschnitte davor rufen /r/$SLUG5 mehrfach mit curl auf. curl zählt nicht.
+    check "curl zählt nicht" 0 "$(project_field "$ID5" view_count)"
+    curl -s -o /dev/null -A "$UA" "$BASE/r/$SLUG5"
+    check "Kundenaufruf zählt" 1 "$(project_field "$ID5" view_count)"
+    check "zuletzt geöffnet gesetzt" 1 "$(project_field "$ID5" last_viewed_at | grep -c '^20..-..-..T')"
+    curl -s -o /dev/null -b "$JAR" -A "$UA" "$BASE/r/$SLUG5"
+    check "Admin-Aufruf zählt nicht" 1 "$(project_field "$ID5" view_count)"
+    curl -s -o /dev/null -A 'WhatsApp/2.23.20.0 A' "$BASE/r/$SLUG5"
+    check "Link-Vorschau zählt nicht" 1 "$(project_field "$ID5" view_count)"
 
     # --- weitere angemeldete Tests hier einfügen ---
 

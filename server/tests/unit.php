@@ -7,6 +7,7 @@ declare(strict_types=1);
 require __DIR__ . '/../db.php';
 require __DIR__ . '/../bunny.php';
 require __DIR__ . '/../edl.php';
+require __DIR__ . '/../api.php';
 
 $pass = 0;
 $fail = 0;
@@ -125,6 +126,16 @@ check('EDL 23,976 fps', file_get_contents(__DIR__ . '/fixtures/edl-23976.edl'),
     build_edl('Spot 30s | "Final"', 23.976, '00:59:59:12', $edlComments));
 check('Start-TC passt nicht', null, build_edl('x', 25.0, '01:00:00:25', $edlComments));
 check('ohne Kommentare', "TITLE: Review\nFCM: NON-DROP FRAME\n\n", build_edl('|', 25.0, '01:00:00:00', []));
+
+echo "\nLink-Vorschau\n";
+check('Chrome zählt', false, is_link_preview('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0 Safari/537.36'));
+check('iPhone Safari zählt', false, is_link_preview('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'));
+check('WhatsApp', true, is_link_preview('WhatsApp/2.23.20.0 A'));
+check('iMessage', true, is_link_preview('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0'));
+check('Slack', true, is_link_preview('Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)'));
+check('Telegram', true, is_link_preview('TelegramBot (like TwitterBot)'));
+check('curl', true, is_link_preview('curl/8.7.1'));
+check('leer', true, is_link_preview(''));
 
 // --- weitere Tests hier einfügen ---
 

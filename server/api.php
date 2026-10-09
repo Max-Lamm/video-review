@@ -111,6 +111,25 @@ function backfill_fps(array $p): array {
     return $p;
 }
 
+/**
+ * Link-Vorschauen holen die Seite, sobald Max den Link verschickt
+ * (WhatsApp, iMessage, Slack). Ohne diesen Filter stünde jedes Review
+ * schon vor dem ersten echten Aufruf auf 1. curl und ein fehlender
+ * User-Agent sind auch kein Kunde.
+ */
+function is_link_preview(string $userAgent): bool {
+    return $userAgent === ''
+        || (bool)preg_match('/bot|crawl|spider|preview|facebookexternalhit|whatsapp|slack|telegram|discord|skype|curl|wget/i', $userAgent);
+}
+
+/** Zählt einen Aufruf der Kundenseite. Jedes Neuladen zählt mit, es sind Aufrufe, keine Personen. */
+function count_view(int $projectId): void {
+    db_run(
+        'UPDATE projects SET view_count = view_count + 1, last_viewed_at = :now WHERE id = :id',
+        [':now' => now_iso(), ':id' => $projectId]
+    );
+}
+
 function project_comments(int $projectId): array {
     // Sortierung wie im Original: nach Zeitstempel, allgemeine Kommentare
     // (t IS NULL) zuerst, innerhalb gleicher Zeit nach Anlagedatum.
