@@ -239,6 +239,8 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     check "Beides MP4" 1 "$(redirect "$BASE/api/review/$SLUG1/download?file=mp4" | grep -c "/$GUID1/play_1080p.mp4?token=HS256-")"
     check "Beides Original" 1 "$(redirect "$BASE/api/review/$SLUG1/download?file=original" | grep -c "/$GUID1/original?token=HS256-")"
     check "Seite zeigt beide Links" 2 "$(curl -s "$BASE/r/$SLUG1" | grep -c "/api/review/$SLUG1/download?file=")"
+    check "CSS mit Version" 1 "$(curl -s "$BASE/r/$SLUG1" | grep -c 'href="/assets/style.css?v=[0-9]*"')"
+    check "Script mit Version" 1 "$(curl -s "$BASE/r/$SLUG1" | grep -c 'src="/assets/app.js?v=[0-9]*"')"
 
     echo
     echo "Framerate"
@@ -292,6 +294,9 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     review10() { curl -s -o /dev/null -w '%{http_code}' -b "$EJAR" "$BASE/api/review/$SLUG10"; }
     check "Freigabe mit altem Passwort" 200 "$(unlock10 alt-123)"
 
+    update_project "$ID10" '{"title":"x","download":"off","start_tc":"00:59:58:00","password_action":"keep"}' > /dev/null
+    check "Ohne Start-TC gespeichert" 200 "$(update_project "$ID10" '{"title":"smoke-edit","download":"off","password_action":"keep"}')"
+    check "Ohne Start-TC bleibt der Wert" 00:59:58:00 "$(project_field "$ID10" start_tc)"
     check "Titel leer" 422 "$(update_project "$ID10" '{"title":"","download":"off","start_tc":"01:00:00:00","password_action":"keep"}')"
     check "Download ungültig" 422 "$(update_project "$ID10" '{"title":"x","download":"alles","start_tc":"01:00:00:00","password_action":"keep"}')"
     check "Start-TC falsches Format" 422 "$(update_project "$ID10" '{"title":"x","download":"off","start_tc":"1:00:00:00","password_action":"keep"}')"

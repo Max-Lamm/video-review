@@ -77,11 +77,6 @@
           <option value="both">Beides (Kunde wählt)</option>
         </select>
       </div>
-      <div>
-        <label for="edit-tc">Start-Timecode der Resolve-Timeline</label>
-        <input id="edit-tc" maxlength="11" placeholder="01:00:00:00">
-        <p class="hint">Die EDL setzt die Marker ab diesem Timecode.</p>
-      </div>
       <div id="edit-fps-row">
         <label for="edit-fps">Framerate</label>
         <input id="edit-fps" inputmode="decimal" placeholder="z. B. 25 oder 23.976">
@@ -108,4 +103,4 @@
 
 <script type="application/json" id="boot"><?= json_encode(['csrf' => $csrf], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
 <script src="/assets/vendor/tus.min.js"></script>
-<script type="module" src="/assets/admin.js"></script>
+<script type="module" src="<?= e(asset_url('admin.js')) ?>"></script>

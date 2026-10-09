@@ -250,7 +250,6 @@ function openEdit(p) {
   editId = p.id;
   $("edit-title").value = p.title;
   $("edit-dl").value = p.download;
-  $("edit-tc").value = p.start_tc;
   $("edit-fps").value = "";
   $("edit-fps-row").hidden = p.fps !== null;
   $("edit-pw-action").value = "keep";
@@ -272,7 +271,6 @@ $("edit-form").addEventListener("submit", async function (ev) {
   const body = {
     title: $("edit-title").value.trim(),
     download: $("edit-dl").value,
-    start_tc: $("edit-tc").value.trim(),
     password_action: $("edit-pw-action").value,
     password: $("edit-pw").value
   };

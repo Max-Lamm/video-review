@@ -153,14 +153,14 @@ springt.
 
 ## Review bearbeiten und EDL-Export
 
-Im Admin öffnet „Bearbeiten" die Einstellungen eines Reviews: Titel, Download, Passwort und Start-Timecode. Ein neues oder entferntes Passwort meldet alle Kunden ab, die das alte Passwort eingegeben haben.
+Im Admin öffnet „Bearbeiten" die Einstellungen eines Reviews: Titel, Download und Passwort. Ein neues oder entferntes Passwort meldet alle Kunden ab, die das alte Passwort eingegeben haben.
 
 Die Framerate kommt von Bunny. Wenn Bunny keine liefert, zeigt der Dialog ein Feld dafür. Der Wert ist danach fest.
 
 EDL in Resolve importieren:
 
 1. Im Admin beim Review auf „EDL" klicken.
-2. In Resolve die Timeline öffnen. Ihr Start-Timecode muss zum Start-Timecode des Reviews passen (Standard `01:00:00:00`).
+2. In Resolve die Timeline öffnen. Die EDL beginnt immer bei `01:00:00:00`. Startet die Timeline woanders, den Start-Timecode der Timeline anpassen.
 3. *Timeline → Import → Timeline Markers from EDL* wählen und die Datei öffnen.
 
 Offene Kommentare werden rote Marker, erledigte grüne. Kommentare ohne Timecode fehlen. Mehrere Kommentare auf demselben Frame werden ein Marker, weil Resolve pro Frame nur einen behält. Der Timecode zählt immer Non-Drop-Frame.

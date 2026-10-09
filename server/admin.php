@@ -169,7 +169,9 @@ function handle_update_project(int $id, array $body): never {
     if ($download === null) {
         json_fail(422, 'Ungültige Download-Option.');
     }
-    $startTc = trim((string)($body['start_tc'] ?? ''));
+    // Der Admin schickt keinen Start-TC mehr (Default 01:00:00:00, Max passt
+    // im Zweifel die Resolve-Timeline an). Fehlt das Feld, bleibt der Wert.
+    $startTc = array_key_exists('start_tc', $body) ? trim((string)$body['start_tc']) : $p['start_tc'];
     if (!valid_timecode_format($startTc)) {
         json_fail(422, 'Start-Timecode im Format HH:MM:SS:FF angeben, z. B. 01:00:00:00.');
     }
