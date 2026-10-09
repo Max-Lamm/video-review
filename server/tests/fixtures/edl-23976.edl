@@ -1,0 +1,12 @@
+TITLE: Spot 30s "Final"
+FCM: NON-DROP FRAME
+
+001  001      V     C        00:59:59:12 00:59:59:13 00:59:59:12 00:59:59:13
+ |C:ResolveColorRed |M:MaxX: Start sauber |D:1
+
+002  001      V     C        01:00:04:23 01:00:05:00 01:00:04:23 01:00:05:00
+ |C:ResolveColorRed |M:Anna: Logo zwei Frames früher |D:1
+
+003  001      V     C        01:00:09:12 01:00:09:13 01:00:09:12 01:00:09:13
+ |C:ResolveColorGreen |M:Ben: Zeile eins Zeile zwei mit Pipe |D:1
+

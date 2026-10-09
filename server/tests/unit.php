@@ -6,6 +6,7 @@ declare(strict_types=1);
  */
 require __DIR__ . '/../db.php';
 require __DIR__ . '/../bunny.php';
+require __DIR__ . '/../edl.php';
 
 $pass = 0;
 $fail = 0;
@@ -94,6 +95,36 @@ check('Endung mxf', '.mxf', original_extension('a.b.mxf'));
 check('keine Endung', '', original_extension('Spot'));
 check('Endung mit Unsinn', '', original_extension('Spot.m"ov'));
 check('Endung zu lang', '', original_extension('Spot.verylongext'));
+
+echo "\nTimecode\n";
+check('Basis 25', 25, tc_base(25.0));
+check('Basis 23,976', 24, tc_base(23.976));
+check('Basis 29,97', 30, tc_base(29.97));
+check('TC in Frames', 90000, tc_to_frames('01:00:00:00', 25));
+check('TC mit Frames', 90137, tc_to_frames('01:00:05:12', 25));
+check('Frames zu groß für Basis', null, tc_to_frames('01:00:00:25', 25));
+check('Frames passen zu 30', 3000 * 30 + 29, tc_to_frames('00:50:00:29', 30));
+check('kurzes Format', null, tc_to_frames('1:00:00:00', 25));
+check('Minuten über 59', null, tc_to_frames('01:60:00:00', 25));
+check('Frames in TC', '01:00:05:12', tc_from_frames(90137, 25));
+check('Stunde läuft um', '00:00:00:00', tc_from_frames(24 * 3600 * 25, 25));
+check('Format gültig', true, valid_timecode_format('01:00:00:29'));
+check('Format ungültig', false, valid_timecode_format('01:00:00'));
+
+echo "\nEDL\n";
+check('Pipe und Umbruch', 'a b c', edl_clean("a |\n b\t\tc "));
+$edlComments = [
+    ['t' => 10.0, 'author' => 'Ben',   'body' => "Zeile eins\nZeile zwei | mit Pipe", 'done' => true],
+    ['t' => null, 'author' => 'Anna',  'body' => 'Allgemein: Musik leiser',           'done' => false],
+    ['t' => 5.48, 'author' => 'Anna',  'body' => 'Logo zwei Frames früher',           'done' => false],
+    ['t' => 0.0,  'author' => 'Max|X', 'body' => "  Start  \t sauber ",              'done' => false],
+];
+check('EDL 25 fps', file_get_contents(__DIR__ . '/fixtures/edl-25.edl'),
+    build_edl('Spot 30s | "Final"', 25.0, '01:00:00:00', $edlComments));
+check('EDL 23,976 fps', file_get_contents(__DIR__ . '/fixtures/edl-23976.edl'),
+    build_edl('Spot 30s | "Final"', 23.976, '00:59:59:12', $edlComments));
+check('Start-TC passt nicht', null, build_edl('x', 25.0, '01:00:00:25', $edlComments));
+check('ohne Kommentare', "TITLE: Review\nFCM: NON-DROP FRAME\n\n", build_edl('|', 25.0, '01:00:00:00', []));
 
 // --- weitere Tests hier einfügen ---
 
