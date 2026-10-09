@@ -148,6 +148,17 @@ check('Telegram', true, is_link_preview('TelegramBot (like TwitterBot)'));
 check('curl', true, is_link_preview('curl/8.7.1'));
 check('leer', true, is_link_preview(''));
 
+echo "\nDownload-Auswahl\n";
+check('mp4 ohne Parameter', 'mp4', download_choice('mp4', null));
+check('mp4 ignoriert Parameter', 'mp4', download_choice('mp4', 'original'));
+check('original ohne Parameter', 'original', download_choice('original', null));
+check('original ignoriert Parameter', 'original', download_choice('original', 'mp4'));
+check('beides mit mp4', 'mp4', download_choice('both', 'mp4'));
+check('beides mit original', 'original', download_choice('both', 'original'));
+check('beides ohne Parameter', null, download_choice('both', null));
+check('beides mit ungültigem Parameter', null, download_choice('both', 'alles'));
+check('aus', null, download_choice('off', 'mp4'));
+
 // --- weitere Tests hier einfügen ---
 
 echo "\n$pass bestanden, $fail fehlgeschlagen\n";

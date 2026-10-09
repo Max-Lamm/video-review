@@ -253,6 +253,21 @@ function handle_video_url(string $slug): never {
 }
 
 /**
+ * Welche Datei der Kunde bekommt. Bei „beides" (both) wählt der Kunde über
+ * ?file=mp4|original. Die Modi mp4 und original ignorieren den Parameter,
+ * damit alte Links gültig bleiben. null heißt: kein Download möglich.
+ */
+function download_choice(string $mode, ?string $param): ?string {
+    if ($mode === 'mp4' || $mode === 'original') {
+        return $mode;
+    }
+    if ($mode === 'both' && ($param === 'mp4' || $param === 'original')) {
+        return $param;
+    }
+    return null;
+}
+
+/**
  * GET /api/review/<slug>/download
  *
  * Der Browser navigiert hierher, deshalb Hinweisseiten statt JSON. Bei Erfolg
@@ -271,6 +286,10 @@ function handle_download(string $slug): never {
     if ($p['download'] === 'off') {
         render_notice('Download nicht freigegeben', 'Für dieses Review ist kein Download vorgesehen.', 404);
     }
+    $choice = download_choice($p['download'], isset($_GET['file']) ? (string)$_GET['file'] : null);
+    if ($choice === null) {
+        render_notice('Bitte eine Datei wählen', 'Öffne den Review-Link und wähle unter „Download" MP4 oder Original.', 400);
+    }
     $p = refresh_video_status($p);
     if ($p['video_status'] !== 'ready') {
         render_notice('Noch nicht bereit', 'Das Video wird noch verarbeitet. Bitte versuche es später erneut.', 409);
@@ -278,7 +297,7 @@ function handle_download(string $slug): never {
 
     $file = 'original';
     $ext  = $p['original_ext'];
-    if ($p['download'] === 'mp4') {
+    if ($choice === 'mp4') {
         try {
             $info = bunny_video_info($p['bunny_guid']);
         } catch (BunnyError $e) {

@@ -31,7 +31,7 @@ function handle_logout(): never {
 
 function parse_download_mode(mixed $value): ?string {
     $value = (string)$value;
-    return in_array($value, ['off', 'mp4', 'original'], true) ? $value : null;
+    return in_array($value, ['off', 'mp4', 'original', 'both'], true) ? $value : null;
 }
 
 function find_project_by_id(int $id): array {

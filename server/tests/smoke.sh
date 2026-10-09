@@ -230,6 +230,15 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     check "Download aus" 404 "$(code "$BASE/api/review/$SLUG5/download")"
     check "Seite zeigt Download-Link" 1 "$(curl -s "$BASE/r/$SLUG1" | grep -c "/api/review/$SLUG1/download")"
     check "Seite ohne Download-Link" 0 "$(curl -s "$BASE/r/$SLUG5" | grep -c "/download")"
+    check "Original ignoriert Auswahl" 1 "$(redirect "$BASE/api/review/$SLUG1/download?file=mp4" | grep -c "/$GUID1/original?token=HS256-")"
+    update_project "$ID1" '{"title":"smoke-1","download":"both","start_tc":"01:00:00:00","password_action":"keep"}' > /dev/null
+    check "Download-Option beides gespeichert" both "$(project_field "$ID1" download)"
+    fake_status "$GUID1" '{"status":4,"hasMP4Fallback":true,"availableResolutions":"360p,720p,1080p"}'
+    check "Beides ohne Auswahl" 400 "$(code "$BASE/api/review/$SLUG1/download")"
+    check "Beides mit ungültiger Auswahl" 400 "$(code "$BASE/api/review/$SLUG1/download?file=alles")"
+    check "Beides MP4" 1 "$(redirect "$BASE/api/review/$SLUG1/download?file=mp4" | grep -c "/$GUID1/play_1080p.mp4?token=HS256-")"
+    check "Beides Original" 1 "$(redirect "$BASE/api/review/$SLUG1/download?file=original" | grep -c "/$GUID1/original?token=HS256-")"
+    check "Seite zeigt beide Links" 2 "$(curl -s "$BASE/r/$SLUG1" | grep -c "/api/review/$SLUG1/download?file=")"
 
     echo
     echo "Framerate"

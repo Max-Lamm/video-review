@@ -34,6 +34,7 @@
           <option value="off">Kein Download</option>
           <option value="mp4">Ansichtskopie (MP4, bis 1080p)</option>
           <option value="original">Originaldatei</option>
+          <option value="both">Beides (Kunde wählt)</option>
         </select>
       </div>
 
@@ -73,6 +74,7 @@
           <option value="off">Kein Download</option>
           <option value="mp4">Ansichtskopie (MP4, bis 1080p)</option>
           <option value="original">Originaldatei</option>
+          <option value="both">Beides (Kunde wählt)</option>
         </select>
       </div>
       <div>
