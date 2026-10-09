@@ -150,14 +150,81 @@ function handle_mark_uploaded(int $id): never {
     json_out(['ok' => true]);
 }
 
-/** POST /admin/projects/<id>/download */
-function handle_set_download(int $id, array $body): never {
+/**
+ * POST /admin/projects/<id>
+ *
+ * Nimmt alle Einstellungen auf einmal. Jede Änderung am Passwort erhöht
+ * password_version. Damit enden alle Freigaben, auch die von Kunden, die das
+ * alte Passwort kennen. Die Framerate ist nur änderbar, solange Bunny keine
+ * geliefert hat: ein falscher Wert von Hand würde jede EDL verschieben.
+ */
+function handle_update_project(int $id, array $body): never {
+    $p = find_project_by_id($id);
+
+    $title = trim((string)($body['title'] ?? ''));
+    if ($title === '' || mb_strlen($title) > 200) {
+        json_fail(422, 'Bitte einen Titel angeben (max. 200 Zeichen).');
+    }
     $download = parse_download_mode($body['download'] ?? null);
     if ($download === null) {
         json_fail(422, 'Ungültige Download-Option.');
     }
-    find_project_by_id($id);
-    db_run('UPDATE projects SET download = :dl WHERE id = :id', [':dl' => $download, ':id' => $id]);
+    $startTc = trim((string)($body['start_tc'] ?? ''));
+    if (!valid_timecode_format($startTc)) {
+        json_fail(422, 'Start-Timecode im Format HH:MM:SS:FF angeben, z. B. 01:00:00:00.');
+    }
+
+    $fps = $p['fps'] === null ? null : (float)$p['fps'];
+    $fpsInput = $body['fps'] ?? null;
+    if ($fpsInput !== null && $fpsInput !== '') {
+        if ($p['fps'] !== null) {
+            json_fail(422, 'Die Framerate kommt von Bunny und ist nicht änderbar.');
+        }
+        if (!is_numeric($fpsInput) || (float)$fpsInput < 1 || (float)$fpsInput > 120) {
+            json_fail(422, 'Framerate zwischen 1 und 120 angeben, z. B. 25 oder 23.976.');
+        }
+        $fps = (float)$fpsInput;
+    }
+    if ($fps !== null && tc_to_frames($startTc, tc_base($fps)) === null) {
+        json_fail(422, 'Die Frames im Start-Timecode passen nicht zur Framerate.');
+    }
+
+    $hash = $p['password_hash'];
+    $bump = 0;
+    switch ((string)($body['password_action'] ?? '')) {
+        case 'keep':
+            break;
+        case 'set':
+            $password = (string)($body['password'] ?? '');
+            if ($password === '' || mb_strlen($password) > 200) {
+                json_fail(422, 'Bitte ein neues Passwort angeben (max. 200 Zeichen).');
+            }
+            $hash = password_hash($password, PASSWORD_DEFAULT);
+            $bump = 1;
+            break;
+        case 'remove':
+            $hash = null;
+            $bump = 1;
+            break;
+        default:
+            json_fail(422, 'Ungültige Passwort-Aktion.');
+    }
+
+    db_run(
+        'UPDATE projects
+            SET title = :title, download = :dl, start_tc = :tc, fps = :fps,
+                password_hash = :pw, password_version = password_version + :bump
+          WHERE id = :id',
+        [
+            ':title' => $title,
+            ':dl'    => $download,
+            ':tc'    => $startTc,
+            ':fps'   => $fps,
+            ':pw'    => $hash,
+            ':bump'  => $bump,
+            ':id'    => $id,
+        ]
+    );
     json_out(['ok' => true]);
 }
 

@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/bunny.php';
+require_once __DIR__ . '/edl.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/api.php';
 require_once __DIR__ . '/admin.php';
@@ -87,10 +88,10 @@ if (preg_match('#^/admin/projects/(\d+)/uploaded$#', $path, $m) && $method === '
     handle_mark_uploaded((int)$m[1]);
 }
 
-if (preg_match('#^/admin/projects/(\d+)/download$#', $path, $m) && $method === 'POST') {
+if (preg_match('#^/admin/projects/(\d+)$#', $path, $m) && $method === 'POST') {
     require_admin();
     require_csrf();
-    handle_set_download((int)$m[1], read_json_body());
+    handle_update_project((int)$m[1], read_json_body());
 }
 
 if (preg_match('#^/admin/projects/(\d+)/delete$#', $path, $m) && $method === 'POST') {

@@ -48,7 +48,7 @@ check "Login-Seite erreichbar"        200 "$(code "$BASE/admin")"
 
 echo
 echo "Includes sind keine Einstiegspunkte"
-for f in config.php db.php auth.php api.php admin.php bunny.php views/review.php; do
+for f in config.php db.php auth.php api.php admin.php bunny.php edl.php views/review.php; do
   got="$(code "$BASE/$f")"
   # Unter Apache 403/404 (per .htaccess), unter `php -S` 200 mit leerem Body,
   # weil der Dev-Server keine .htaccess kennt. Beides ist hier akzeptabel;
@@ -69,6 +69,7 @@ check "Projekt anlegen"      401 "$(code -X POST -H 'Content-Type: application/j
 check "Upload-Signatur"      401 "$(code "$BASE/admin/projects/1/upload-signature")"
 check "Upload melden"        401 "$(code -X POST "$BASE/admin/projects/1/uploaded")"
 check "Projekt löschen"      401 "$(code -X POST "$BASE/admin/projects/1/delete")"
+check "Projekt bearbeiten"   401 "$(code -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/admin/projects/1")"
 check "Kommentar löschen"    401 "$(code -X POST "$BASE/admin/comments/1/delete")"
 
 echo
@@ -97,6 +98,7 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     auth_body() { curl -s -b "$JAR" -H "X-CSRF-Token: $CSRF" "$@"; }
     create_project() { auth_body -X POST -H 'Content-Type: application/json' -d "$1" "$BASE/admin/projects"; }
     fake_status() { curl -s -o /dev/null -X POST -H 'Content-Type: application/json' -d "$2" "$FAKE_BUNNY/_fake/status/$1"; }
+    update_project() { auth_code -X POST -H 'Content-Type: application/json' -d "$2" "$BASE/admin/projects/$1"; }
     project_field() {  # project_field <id> <feld>, liest aus GET /admin/projects
       auth_body "$BASE/admin/projects" | php -r '$d = json_decode(stream_get_contents(STDIN), true);
         foreach ($d["projects"] ?? [] as $p) { if ((string)$p["id"] === $argv[1]) { $v = $p[$argv[2]] ?? "";
@@ -137,7 +139,7 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     check "Encoding-Fehler" failed "$(project_field "$ID2" video_status)"
 
     check "Download-Option ändern" 200 \
-      "$(auth_code -X POST -H 'Content-Type: application/json' -d '{"download":"original"}' "$BASE/admin/projects/$ID2/download")"
+      "$(update_project "$ID2" '{"title":"smoke-2","download":"original","start_tc":"01:00:00:00","password_action":"keep"}')"
     check "Download-Option gespeichert" original "$(project_field "$ID2" download)"
 
     curl -s -o /dev/null -X POST "$FAKE_BUNNY/_fake/fail-next"
@@ -221,7 +223,7 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     check "MP4 mit Dateiname" 1 "$(redirect "$BASE/api/review/$SLUG1/download" | grep -c '&dl=smoke-1.mp4&expires=')"
     fake_status "$GUID1" '{"hasMP4Fallback":false}'
     check "MP4 noch nicht erzeugt" 409 "$(code "$BASE/api/review/$SLUG1/download")"
-    auth_code -X POST -H 'Content-Type: application/json' -d '{"download":"original"}' "$BASE/admin/projects/$ID1/download" > /dev/null
+    update_project "$ID1" '{"title":"smoke-1","download":"original","start_tc":"01:00:00:00","password_action":"keep"}' > /dev/null
     check "Original leitet weiter" 1 "$(redirect "$BASE/api/review/$SLUG1/download" | grep -c "/$GUID1/original?token=HS256-")"
     check "Original mit Endung der Datei" 1 "$(redirect "$BASE/api/review/$SLUG1/download" | grep -c '&dl=smoke-1.mov&expires=')"
     check "Download aus" 404 "$(code "$BASE/api/review/$SLUG5/download")"
@@ -262,6 +264,61 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     check "Admin-Aufruf zählt nicht" 1 "$(project_field "$ID5" view_count)"
     curl -s -o /dev/null -A 'WhatsApp/2.23.20.0 A' "$BASE/r/$SLUG5"
     check "Link-Vorschau zählt nicht" 1 "$(project_field "$ID5" view_count)"
+
+    echo
+    echo "Bearbeiten"
+    P10="$(create_project '{"title":"smoke-edit","download":"off","password":"alt-123"}')"
+    ID10="$(echo "$P10" | jfield id)"
+    SLUG10="$(echo "$P10" | jfield slug)"
+    GUID10="$(echo "$P10" | jfield upload.guid)"
+    auth_code -X POST "$BASE/admin/projects/$ID10/uploaded" > /dev/null
+    fake_status "$GUID10" '{"status":4,"framerate":25}'
+    check "fps für Bearbeiten" 25 "$(project_field "$ID10" fps)"
+    EJAR="$(mktemp)"
+    unlock10() { curl -s -o /dev/null -w '%{http_code}' -c "$EJAR" -b "$EJAR" \
+      -X POST -H 'Content-Type: application/json' -d "{\"password\":\"$1\"}" "$BASE/api/review/$SLUG10/unlock"; }
+    review10() { curl -s -o /dev/null -w '%{http_code}' -b "$EJAR" "$BASE/api/review/$SLUG10"; }
+    check "Freigabe mit altem Passwort" 200 "$(unlock10 alt-123)"
+
+    check "Titel leer" 422 "$(update_project "$ID10" '{"title":"","download":"off","start_tc":"01:00:00:00","password_action":"keep"}')"
+    check "Download ungültig" 422 "$(update_project "$ID10" '{"title":"x","download":"alles","start_tc":"01:00:00:00","password_action":"keep"}')"
+    check "Start-TC falsches Format" 422 "$(update_project "$ID10" '{"title":"x","download":"off","start_tc":"1:00:00:00","password_action":"keep"}')"
+    check "Start-TC Frames zu groß" 422 "$(update_project "$ID10" '{"title":"x","download":"off","start_tc":"01:00:00:25","password_action":"keep"}')"
+    check "neues Passwort leer" 422 "$(update_project "$ID10" '{"title":"x","download":"off","start_tc":"01:00:00:00","password_action":"set","password":""}')"
+    check "Passwort-Aktion unbekannt" 422 "$(update_project "$ID10" '{"title":"x","download":"off","start_tc":"01:00:00:00","password_action":"egal"}')"
+    check "fps von Bunny nicht änderbar" 422 "$(update_project "$ID10" '{"title":"x","download":"off","start_tc":"01:00:00:00","password_action":"keep","fps":30}')"
+    check "nach Fehlern unverändert" smoke-edit "$(project_field "$ID10" title)"
+
+    check "Behalten ändert Felder" 200 "$(update_project "$ID10" '{"title":"smoke-edit-2","download":"mp4","start_tc":"00:59:50:00","password_action":"keep"}')"
+    check "Titel gespeichert" smoke-edit-2 "$(project_field "$ID10" title)"
+    check "Download gespeichert" mp4 "$(project_field "$ID10" download)"
+    check "Start-TC gespeichert" 00:59:50:00 "$(project_field "$ID10" start_tc)"
+    check "Freigabe bleibt bei Behalten" 200 "$(review10)"
+
+    check "Passwort neu setzen" 200 "$(update_project "$ID10" '{"title":"smoke-edit-2","download":"mp4","start_tc":"00:59:50:00","password_action":"set","password":"neu-456"}')"
+    check "alte Freigabe nach Änderung" 403 "$(review10)"
+    check "altes Passwort gilt nicht" 401 "$(unlock10 alt-123)"
+    check "neues Passwort gilt" 200 "$(unlock10 neu-456)"
+    check "Freigabe mit neuem Passwort" 200 "$(review10)"
+
+    check "Passwort entfernen" 200 "$(update_project "$ID10" '{"title":"smoke-edit-2","download":"mp4","start_tc":"00:59:50:00","password_action":"remove"}')"
+    check "Liste ohne Passwort" false "$(project_field "$ID10" has_password)"
+    check "Review ohne Passwort offen" 200 "$(code "$BASE/api/review/$SLUG10")"
+    check "alte Download-Route ist weg" 404 "$(auth_code -X POST -H 'Content-Type: application/json' -d '{"download":"off"}' "$BASE/admin/projects/$ID10/download")"
+    rm -f "$EJAR"
+
+    P11="$(create_project '{"title":"smoke-fps-hand","download":"off"}')"
+    ID11="$(echo "$P11" | jfield id)"
+    GUID11="$(echo "$P11" | jfield upload.guid)"
+    auth_code -X POST "$BASE/admin/projects/$ID11/uploaded" > /dev/null
+    fake_status "$GUID11" '{"status":4,"framerate":0}'
+    check "fps fehlt" "" "$(project_field "$ID11" fps)"
+    check "fps ungültig" 422 "$(update_project "$ID11" '{"title":"smoke-fps-hand","download":"off","start_tc":"01:00:00:00","password_action":"keep","fps":0}')"
+    check "fps von Hand" 200 "$(update_project "$ID11" '{"title":"smoke-fps-hand","download":"off","start_tc":"01:00:00:00","password_action":"keep","fps":"29.97"}')"
+    check "fps gespeichert" 29.97 "$(project_field "$ID11" fps)"
+    check "fps danach fest" 422 "$(update_project "$ID11" '{"title":"smoke-fps-hand","download":"off","start_tc":"01:00:00:00","password_action":"keep","fps":25}')"
+    auth_code -X POST "$BASE/admin/projects/$ID10/delete" > /dev/null
+    auth_code -X POST "$BASE/admin/projects/$ID11/delete" > /dev/null
 
     # --- weitere angemeldete Tests hier einfügen ---
 
