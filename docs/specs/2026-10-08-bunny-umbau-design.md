@@ -228,6 +228,14 @@ Die Download-Option bleibt im Admin pro Review umstellbar. In Phase 1 nimmt `POS
 - Timecode immer Non-Drop-Frame. Die Zählbasis ist die gerundete Framerate: 23,976 zählt mit 24, 29,97 mit 30.
 - Beim Wechsel auf `ready` (Upload-Ablauf, Schritt 9) liest der Server die Framerate aus `bunny_video_info()` und speichert sie in `fps`. Ob die Bunny-API die Framerate liefert, prüft der Bau zuerst. Wenn sie fehlt, zeigt der Admin den EDL-Button erst nach der Eingabe von `fps`.
 
+Nachtrag vor dem Bau (2026-10-09, mit Max geklärt):
+
+- Die Live-Abfrage bestätigt: Bunny liefert `framerate` (25 beim Review „Test Grüße"). Reviews aus Phase 1 stehen aber schon auf `ready` und haben `fps = NULL`. Wenn `fps` fehlt, fragt die Admin-Liste Bunny nach und speichert den Wert. Die Kundenseite fragt dafür nicht bei Bunny an. Wenn Bunny keinen Wert liefert, zeigt das Bearbeiten-Formular ein Feld für `fps`. Der EDL-Button bleibt bis dahin aus.
+- Die EDL zählt immer Non-Drop-Frame, auch bei 29,97 und 59,94. Drop-Frame ist nicht im Umfang.
+- Link-Vorschauen (WhatsApp, iMessage, Slack und andere Bots) und Aufrufe ohne User-Agent zählen nicht als Aufruf. Sonst zählt schon das Verschicken des Links.
+- Der Dateiname der EDL nutzt `download_filename()` aus Phase 1 (Umlaute umgeschrieben, nur `A-Za-z0-9 ._-`).
+- Max hat das Deploy nach grünen Tests freigegeben. Phase 2 entsteht auf dem Branch `phase2`.
+
 Beispiel für ein Event:
 
 ```
