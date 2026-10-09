@@ -82,6 +82,11 @@ if (preg_match('#^/admin/projects/(\d+)/upload-signature$#', $path, $m) && $meth
     handle_upload_signature((int)$m[1]);
 }
 
+if (preg_match('#^/admin/projects/(\d+)/edl$#', $path, $m) && $method === 'GET') {
+    require_admin();
+    handle_export_edl((int)$m[1]);
+}
+
 if (preg_match('#^/admin/projects/(\d+)/uploaded$#', $path, $m) && $method === 'POST') {
     require_admin();
     require_csrf();

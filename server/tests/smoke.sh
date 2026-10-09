@@ -71,6 +71,7 @@ check "Upload melden"        401 "$(code -X POST "$BASE/admin/projects/1/uploade
 check "Projekt löschen"      401 "$(code -X POST "$BASE/admin/projects/1/delete")"
 check "Projekt bearbeiten"   401 "$(code -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/admin/projects/1")"
 check "Kommentar löschen"    401 "$(code -X POST "$BASE/admin/comments/1/delete")"
+check "EDL-Export"           401 "$(code "$BASE/admin/projects/1/edl")"
 
 echo
 echo "Alte Upload-Routen sind weg"
@@ -319,6 +320,38 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     check "fps danach fest" 422 "$(update_project "$ID11" '{"title":"smoke-fps-hand","download":"off","start_tc":"01:00:00:00","password_action":"keep","fps":25}')"
     auth_code -X POST "$BASE/admin/projects/$ID10/delete" > /dev/null
     auth_code -X POST "$BASE/admin/projects/$ID11/delete" > /dev/null
+
+    echo
+    echo "EDL"
+    P12="$(create_project '{"title":"Spot Ä \"30s\"","download":"off"}')"
+    ID12="$(echo "$P12" | jfield id)"
+    SLUG12="$(echo "$P12" | jfield slug)"
+    GUID12="$(echo "$P12" | jfield upload.guid)"
+    auth_code -X POST "$BASE/admin/projects/$ID12/uploaded" > /dev/null
+    fake_status "$GUID12" '{"status":4,"framerate":25}'
+    check "fps für EDL" 25 "$(project_field "$ID12" fps)"
+    curl -s -o /dev/null -X POST -H 'Content-Type: application/json' \
+      -d '{"author":"Anna","body":"Logo früher","t":5.48}' "$BASE/api/review/$SLUG12/comments"
+    curl -s -o /dev/null -X POST -H 'Content-Type: application/json' \
+      -d '{"author":"Anna","body":"Allgemein lauter"}' "$BASE/api/review/$SLUG12/comments"
+    EDL="$(auth_body "$BASE/admin/projects/$ID12/edl")"
+    check "EDL-Status" 200 "$(auth_code "$BASE/admin/projects/$ID12/edl")"
+    check "EDL Kopf" 1 "$(echo "$EDL" | grep -c '^FCM: NON-DROP FRAME$')"
+    check "EDL Event" 1 "$(echo "$EDL" | grep -c '^001  001      V     C        01:00:05:12 01:00:05:13 01:00:05:12 01:00:05:13$')"
+    check "EDL Marker" 1 "$(echo "$EDL" | grep -c '^ |C:ResolveColorRed |M:Anna: Logo früher |D:1$')"
+    check "Kommentar ohne Zeit fehlt" 0 "$(echo "$EDL" | grep -c 'Allgemein')"
+    check "EDL als Datei" 1 "$(curl -s -D - -o /dev/null -b "$JAR" "$BASE/admin/projects/$ID12/edl" | tr -d '\r' | grep -c '^Content-Disposition: attachment; filename="Spot Ae 30s.edl"$')"
+
+    P13="$(create_project '{"title":"smoke-edl-ohne-fps","download":"off"}')"
+    ID13="$(echo "$P13" | jfield id)"
+    GUID13="$(echo "$P13" | jfield upload.guid)"
+    auth_code -X POST "$BASE/admin/projects/$ID13/uploaded" > /dev/null
+    fake_status "$GUID13" '{"status":4,"framerate":0}'
+    project_field "$ID13" fps > /dev/null
+    check "EDL ohne fps" 409 "$(auth_code "$BASE/admin/projects/$ID13/edl")"
+    check "EDL unbekanntes Projekt" 404 "$(auth_code "$BASE/admin/projects/999999/edl")"
+    auth_code -X POST "$BASE/admin/projects/$ID12/delete" > /dev/null
+    auth_code -X POST "$BASE/admin/projects/$ID13/delete" > /dev/null
 
     # --- weitere angemeldete Tests hier einfügen ---
 

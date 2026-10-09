@@ -229,6 +229,27 @@ function handle_update_project(int $id, array $body): never {
 }
 
 /**
+ * GET /admin/projects/<id>/edl
+ *
+ * Kommentare als Resolve-Marker. Der Admin zeigt den Knopf erst, wenn die
+ * Framerate bekannt ist. Die 409 fängt nur direkte Aufrufe ab.
+ */
+function handle_export_edl(int $id): never {
+    $p = find_project_by_id($id);
+    if ($p['fps'] === null) {
+        json_fail(409, 'Die Framerate fehlt. Bitte im Bearbeiten-Formular eintragen.');
+    }
+    $edl = build_edl($p['title'], (float)$p['fps'], $p['start_tc'], project_comments((int)$p['id']));
+    if ($edl === null) {
+        json_fail(409, 'Der Start-Timecode passt nicht zur Framerate.');
+    }
+    header('Content-Type: text/plain; charset=utf-8');
+    header('Content-Disposition: attachment; filename="' . download_filename($p['title'], '.edl') . '"');
+    echo $edl;
+    exit;
+}
+
+/**
  * POST /admin/projects/<id>/delete
  *
  * Erst bei Bunny löschen, dann hier. Andersherum bliebe bei einem Fehler ein
