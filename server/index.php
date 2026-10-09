@@ -141,8 +141,8 @@ if (preg_match('#^/r/([a-z0-9]{10,32})$#', $path, $m)) {
         render_page(__DIR__ . '/views/processing.php', ['pageTitle' => $project['title'], 'project' => $project]);
     }
     // Nur die fertige Kundenseite zählt. Passwort- und Verarbeitungsseite
-    // enden schon oben, der Betreiber und Link-Vorschauen zählen nicht.
-    if (!is_admin() && !is_link_preview((string)($_SERVER['HTTP_USER_AGENT'] ?? ''))) {
+    // enden schon oben, der Betreiber, Link-Vorschauen und HEAD zählen nicht.
+    if ($method === 'GET' && !is_admin() && !is_link_preview((string)($_SERVER['HTTP_USER_AGENT'] ?? ''))) {
         count_view((int)$project['id']);
     }
     render_page(__DIR__ . '/views/review.php', [

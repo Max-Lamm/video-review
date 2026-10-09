@@ -147,9 +147,9 @@ EDL in Resolve importieren:
 2. In Resolve die Timeline öffnen. Ihr Start-Timecode muss zum Start-Timecode des Reviews passen (Standard `01:00:00:00`).
 3. *Timeline → Import → Timeline Markers from EDL* wählen und die Datei öffnen.
 
-Offene Kommentare werden rote Marker, erledigte grüne. Kommentare ohne Timecode fehlen. Der Timecode zählt immer Non-Drop-Frame.
+Offene Kommentare werden rote Marker, erledigte grüne. Kommentare ohne Timecode fehlen. Mehrere Kommentare auf demselben Frame werden ein Marker, weil Resolve pro Frame nur einen behält. Der Timecode zählt immer Non-Drop-Frame.
 
-Die Spalte „Aufrufe" zählt jeden Aufruf der fertigen Kundenseite. Aufrufe des Admins, Link-Vorschauen (WhatsApp, iMessage, Slack) und die Passwortseite zählen nicht.
+Die Spalte „Aufrufe" zählt jeden Aufruf der fertigen Kundenseite. Aufrufe des Admins, Link-Vorschauen (WhatsApp, iMessage, Slack) und die Passwortseite zählen nicht, ebenso Abrufe ohne Browser (curl, HEAD).
 
 ## Deploy
 

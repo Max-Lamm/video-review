@@ -124,6 +124,17 @@ check('EDL 25 fps', file_get_contents(__DIR__ . '/fixtures/edl-25.edl'),
     build_edl('Spot 30s | "Final"', 25.0, '01:00:00:00', $edlComments));
 check('EDL 23,976 fps', file_get_contents(__DIR__ . '/fixtures/edl-23976.edl'),
     build_edl('Spot 30s | "Final"', 23.976, '00:59:59:12', $edlComments));
+check('gleicher Frame wird ein Marker',
+    "TITLE: x\nFCM: NON-DROP FRAME\n\n"
+    . "001  001      V     C        01:00:01:00 01:00:01:01 01:00:01:00 01:00:01:01\n"
+    . " |C:ResolveColorRed |M:Anna: eins / Ben: zwei |D:1\n\n"
+    . "002  001      V     C        01:00:02:00 01:00:02:01 01:00:02:00 01:00:02:01\n"
+    . " |C:ResolveColorGreen |M:Cem: drei |D:1\n\n",
+    build_edl('x', 25.0, '01:00:00:00', [
+        ['t' => 1.0,  'author' => 'Anna', 'body' => 'eins', 'done' => true],
+        ['t' => 1.01, 'author' => 'Ben',  'body' => 'zwei', 'done' => false],
+        ['t' => 2.0,  'author' => 'Cem',  'body' => 'drei', 'done' => true],
+    ]));
 check('Start-TC passt nicht', null, build_edl('x', 25.0, '01:00:00:25', $edlComments));
 check('ohne Kommentare', "TITLE: Review\nFCM: NON-DROP FRAME\n\n", build_edl('|', 25.0, '01:00:00:00', []));
 

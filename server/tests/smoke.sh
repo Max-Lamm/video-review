@@ -265,6 +265,8 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     check "Admin-Aufruf zählt nicht" 1 "$(project_field "$ID5" view_count)"
     curl -s -o /dev/null -A 'WhatsApp/2.23.20.0 A' "$BASE/r/$SLUG5"
     check "Link-Vorschau zählt nicht" 1 "$(project_field "$ID5" view_count)"
+    curl -s -o /dev/null -I -A "$UA" "$BASE/r/$SLUG5"
+    check "HEAD zählt nicht" 1 "$(project_field "$ID5" view_count)"
 
     echo
     echo "Bearbeiten"

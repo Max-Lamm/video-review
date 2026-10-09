@@ -42,7 +42,8 @@ function edl_clean(string $s): string {
 /**
  * Baut die EDL. $comments sind Zeilen aus project_comments() (t, author,
  * body, done). Kommentare ohne Timecode fehlen. Jedes Event ist 1 Frame
- * lang. Null, wenn $startTc nicht zur Framerate passt.
+ * lang, mehrere Kommentare auf demselben Frame werden ein Marker (Resolve
+ * behält pro Frame nur einen), rot sobald einer davon offen ist. Null, wenn $startTc nicht zur Framerate passt.
  */
 function build_edl(string $title, float $fps, string $startTc, array $comments): ?string {
     $base  = tc_base($fps);
@@ -55,13 +56,18 @@ function build_edl(string $title, float $fps, string $startTc, array $comments):
 
     $title = edl_clean($title);
     $out = 'TITLE: ' . ($title === '' ? 'Review' : $title) . "\nFCM: NON-DROP FRAME\n\n";
-    foreach ($timed as $i => $c) {
-        $frame = $start + (int)round((float)$c['t'] * $fps);
+    $groups = [];
+    foreach ($timed as $c) {
+        $groups[$start + (int)round((float)$c['t'] * $fps)][] = $c;
+    }
+    $n = 0;
+    foreach ($groups as $frame => $group) {
         $in    = tc_from_frames($frame, $base);
         $outTc = tc_from_frames($frame + 1, $base);
-        $out .= sprintf("%03d  001      V     C        %s %s %s %s\n", $i + 1, $in, $outTc, $in, $outTc);
-        $out .= ' |C:' . ($c['done'] ? 'ResolveColorGreen' : 'ResolveColorRed')
-              . ' |M:' . edl_clean($c['author'] . ': ' . $c['body']) . " |D:1\n\n";
+        $open  = array_filter($group, static fn(array $c): bool => !$c['done']) !== [];
+        $text  = implode(' / ', array_map(static fn(array $c): string => edl_clean($c['author'] . ': ' . $c['body']), $group));
+        $out .= sprintf("%03d  001      V     C        %s %s %s %s\n", ++$n, $in, $outTc, $in, $outTc);
+        $out .= ' |C:' . ($open ? 'ResolveColorRed' : 'ResolveColorGreen') . ' |M:' . $text . " |D:1\n\n";
     }
     return $out;
 }
