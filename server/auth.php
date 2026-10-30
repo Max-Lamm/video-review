@@ -88,8 +88,24 @@ function require_csrf(): void {
    die Bremse wirksam, ohne dass eine Vorratsdatenhaltung entsteht.
    ============================================================ */
 
+/**
+ * Adresse für die Rate-Limits. IPv6 zählt pro /64-Netz: Ein Anschluss bekommt
+ * meist ein ganzes /64 und könnte sonst nach jedem Fehlversuch die Adresse
+ * wechseln. IPv4 und IPv4-mapped IPv6 zählen pro Adresse.
+ */
+function ip_bucket(string $ip): string {
+    $bin = @inet_pton($ip);
+    if ($bin === false || strlen($bin) === 4) {
+        return $ip;
+    }
+    if (str_starts_with($bin, str_repeat("\0", 10) . "\xff\xff")) {
+        return inet_ntop(substr($bin, 12));
+    }
+    return inet_ntop(substr($bin, 0, 8) . str_repeat("\0", 8)) . '/64';
+}
+
 function client_ip(): string {
-    return (string)($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
+    return ip_bucket((string)($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0'));
 }
 
 function rate_bucket(string $scope): string {
