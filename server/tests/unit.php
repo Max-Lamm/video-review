@@ -9,6 +9,7 @@ require __DIR__ . '/../bunny.php';
 require __DIR__ . '/../edl.php';
 require __DIR__ . '/../api.php';
 require_once __DIR__ . '/../auth.php';
+require_once __DIR__ . '/../totp.php';
 
 $pass = 0;
 $fail = 0;
@@ -167,6 +168,18 @@ check('IPv6 gleiches /64', ip_bucket('2001:a61:2b3a:a701::1'), ip_bucket('2001:a
 check('IPv6 anderes /64', false, ip_bucket('2001:a61:2b3a:a701::1') === ip_bucket('2001:a61:2b3a:a702::1'));
 check('IPv4-mapped wie IPv4', '203.0.113.7', ip_bucket('::ffff:203.0.113.7'));
 check('Unsinn bleibt', 'kaputt', ip_bucket('kaputt'));
+
+echo "\nTOTP (Testvektoren aus RFC 6238, SHA1, letzte 6 Ziffern)\n";
+$rfc = base32_encode('12345678901234567890');
+check('Base32 hin und zurück', '12345678901234567890', base32_decode($rfc));
+check('T = 59', '287082', totp_code('12345678901234567890', intdiv(59, 30)));
+check('T = 1111111109', '081804', totp_code('12345678901234567890', intdiv(1111111109, 30)));
+check('T = 2000000000', '279037', totp_code('12345678901234567890', intdiv(2000000000, 30)));
+$now = 1111111109;
+check('Code passt', intdiv($now, 30), totp_match($rfc, '081804', $now, null));
+check('Code zwei Schritte alt', null, totp_match($rfc, '081804', $now + 60, null));
+check('Code schon benutzt', null, totp_match($rfc, '081804', $now, intdiv($now, 30)));
+check('Falscher Code', null, totp_match($rfc, '000000', $now, null));
 
 // --- weitere Tests hier einfügen ---
 

@@ -35,10 +35,14 @@ function require_admin(): void {
     }
 }
 
-function login(string $password): bool {
+/** Passwort und, wenn TOTP_SECRET gesetzt ist, der Code aus der Authenticator-App. */
+function login(string $password, string $code = ''): bool {
     start_session();
     $hash = (string)config()['ADMIN_PASSWORD_HASH'];
     if ($hash === '' || !password_verify($password, $hash)) {
+        return false;
+    }
+    if (totp_enabled() && !totp_check($code)) {
         return false;
     }
     // Gegen Session Fixation: nach dem Login eine neue ID vergeben.

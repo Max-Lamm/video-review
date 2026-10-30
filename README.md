@@ -167,6 +167,20 @@ Offene Kommentare werden rote Marker, erledigte grüne. Kommentare ohne Timecode
 
 Die Spalte „Aufrufe" zählt jeden Aufruf der fertigen Kundenseite. Aufrufe des Admins, Link-Vorschauen (WhatsApp, iMessage, Slack) und die Passwortseite zählen nicht, ebenso Abrufe ohne Browser (curl, HEAD).
 
+## Zweiter Faktor (optional)
+
+Mit `TOTP_SECRET` in `config.php` verlangt der Admin-Login zusätzlich einen
+6-stelligen Code aus einer Authenticator-App (RFC 6238, 30 Sekunden). Jeder
+Code gilt nur einmal. Gleicher Code wie bei Transfer.
+
+1. Lokal `php totp-secret.php` ausführen, im eigenen Terminal.
+2. Den Schlüssel in die App eintragen. In Apple Passwörter: Eintrag für
+   review.maxlamm.de → Bestätigungscode einrichten → Schlüssel eingeben.
+3. Auf dem Server `TOTP_SECRET` in `config.php` setzen, vor der letzten Zeile `];`.
+4. Ab- und wieder anmelden.
+
+Ohne App kein Login. Dann per SSH `TOTP_SECRET` in `config.php` leeren.
+
 ## Deploy
 
 ```sh

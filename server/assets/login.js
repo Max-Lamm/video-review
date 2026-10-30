@@ -14,7 +14,10 @@
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
-      body: JSON.stringify({ password: document.getElementById("password").value })
+      body: JSON.stringify({
+        password: document.getElementById("password").value,
+        code: document.getElementById("code") ? document.getElementById("code").value : ""
+      })
     }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (data) {
         if (!r.ok) throw new Error(data.error || ("Fehler " + r.status));

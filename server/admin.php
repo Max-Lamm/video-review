@@ -16,9 +16,9 @@ function handle_login(array $body): never {
     if (rate_limit_exceeded('login', 10)) {
         json_fail(429, 'Zu viele fehlgeschlagene Login-Versuche. Bitte in einer Stunde erneut versuchen.');
     }
-    if (!login((string)($body['password'] ?? ''))) {
+    if (!login((string)($body['password'] ?? ''), (string)($body['code'] ?? ''))) {
         rate_limit_count('login');
-        json_fail(401, 'Passwort falsch');
+        json_fail(401, totp_enabled() ? 'Passwort oder Code falsch' : 'Passwort falsch');
     }
     json_out(['ok' => true, 'csrf' => csrf_token()]);
 }
