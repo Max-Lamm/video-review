@@ -14,12 +14,12 @@ $title = isset($pageTitle) && $pageTitle !== '' ? $pageTitle : 'Video-Review';
 <link rel="icon" href="/assets/logo.png" type="image/png">
 <link rel="stylesheet" href="<?= e(asset_url('style.css')) ?>">
 </head>
-<body>
+<body<?= !empty($withFooter) ? ' class="pub"' : '' ?>>
 <div class="app">
   <header class="topbar">
     <a class="brand" href="/">
       <img class="brand__mark" src="/assets/logo.png" alt="" width="28" height="28">
       <span class="brand__name">maxlamm</span>
+      <span class="brand__app">Review</span>
     </a>
-    <span class="topbar__label">Video-Review</span>
   </header>

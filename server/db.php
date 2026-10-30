@@ -193,6 +193,32 @@ function read_json_body(): array {
  * ist die URL neu, und kein Browser hält eine alte Fassung fest. Safari hatte
  * vor dem no-cache-Header style.css vom August heuristisch gecacht.
  */
+/**
+ * Content Security Policy. Nur Scripts und Styles vom eigenen Host. Das Video
+ * (HLS-Playlist und Segmente) kommt von der Bunny-Stream-CDN, der Upload geht
+ * per tus an BUNNY_TUS_ENDPOINT. hls.js startet seinen Worker aus einer blob:-URL.
+ */
+function csp_header(): string {
+    $cfg = config();
+    $cdn = 'https://' . $cfg['BUNNY_CDN_HOST'];
+    $tus = parse_url((string)$cfg['BUNNY_TUS_ENDPOINT']);
+    $tus = ($tus['scheme'] ?? 'https') . '://' . ($tus['host'] ?? '') . (isset($tus['port']) ? ':' . $tus['port'] : '');
+    return implode('; ', [
+        "default-src 'self'",
+        "script-src 'self'",
+        "worker-src 'self' blob:",
+        "style-src 'self'",
+        "img-src 'self' data: {$cdn}",
+        "media-src 'self' blob: {$cdn}",
+        "connect-src 'self' {$cdn} {$tus}",
+        "font-src 'self'",
+        "object-src 'none'",
+        "base-uri 'none'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+    ]);
+}
+
 function asset_url(string $file): string {
     $mtime = @filemtime(__DIR__ . '/assets/' . $file);
     return '/assets/' . $file . ($mtime ? '?v=' . $mtime : '');

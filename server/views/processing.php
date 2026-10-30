@@ -8,4 +8,4 @@
     <p>Das Video wird verarbeitet. Die Seite lädt sich in 30 Sekunden selbst neu.</p>
   </div>
 </main>
-<script>setTimeout(function () { window.location.reload(); }, 30000);</script>
+<script src="<?= e(asset_url('processing.js')) ?>" defer></script>

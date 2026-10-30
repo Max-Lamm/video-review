@@ -29,6 +29,11 @@ if (php_sapi_name() === 'cli-server' && $path !== '/index.php') {
     }
 }
 
+// Erst nur melden, nicht blockieren: die HLS-Wiedergabe lässt sich nur gegen die
+// echte Library prüfen. Nach der Prüfung auf false setzen.
+const CSP_REPORT_ONLY = true;
+header((CSP_REPORT_ONLY ? 'Content-Security-Policy-Report-Only: ' : 'Content-Security-Policy: ') . csp_header());
+
 /* ---------- Öffentliche API ---------- */
 
 if (preg_match('#^/api/review/([a-z0-9]{10,32})$#', $path, $m) && $method === 'GET') {
@@ -127,7 +132,7 @@ if (preg_match('#^/r/([a-z0-9]{10,32})$#', $path, $m)) {
         render_notice('Review nicht gefunden', 'Der Link ist ungültig oder das Review wurde gelöscht.', 404);
     }
     if (!has_review_access($project)) {
-        render_page(__DIR__ . '/views/unlock.php', ['pageTitle' => 'Passwort erforderlich', 'slug' => $m[1]]);
+        render_page(__DIR__ . '/views/unlock.php', ['pageTitle' => 'Passwort erforderlich', 'slug' => $m[1], 'withFooter' => true]);
     }
     $project = refresh_video_status($project);
     if ($project['video_status'] === 'failed') {

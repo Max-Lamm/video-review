@@ -1,15 +1,11 @@
-<main class="narrow">
-  <p class="section-label">Intern</p>
-  <h1>Admin-Login</h1>
-  <div class="card">
-    <form class="form-grid" id="login-form">
-      <div>
-        <label for="password">Passwort</label>
-        <input id="password" type="password" autocomplete="current-password" required>
-      </div>
-      <span class="error" id="login-error"></span>
-      <button class="btn" type="submit">Einloggen</button>
-    </form>
-  </div>
+<main class="login">
+  <form id="login-form" class="login__card">
+    <p class="section-label">Intern</p>
+    <h1>Review</h1>
+    <label for="password">Passwort</label>
+    <input id="password" type="password" autocomplete="current-password" autofocus required>
+    <button class="btn" type="submit">Anmelden</button>
+    <p class="msg" id="login-error" role="alert"></p>
+  </form>
 </main>
 <script src="<?= e(asset_url('login.js')) ?>" defer></script>
