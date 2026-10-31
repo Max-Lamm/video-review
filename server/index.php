@@ -79,6 +79,11 @@ if ($path === '/admin/logout' && $method === 'POST') {
     handle_logout();
 }
 
+if ($path === '/admin/links' && $method === 'GET') {
+    require_admin();
+    handle_links();
+}
+
 if ($path === '/admin/library' && $method === 'GET') {
     require_admin();
     handle_library();

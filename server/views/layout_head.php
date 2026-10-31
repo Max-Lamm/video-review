@@ -31,6 +31,7 @@ $withFooter = empty($brandLink); ?>
 <?php if (!empty($adminNav)): ?>
     <nav class="top__nav">
       <a href="#/" data-nav="home">Reviews</a>
+      <a href="#/links" data-nav="links">Links</a>
       <a href="#/papierkorb" data-nav="trash">Papierkorb</a>
       <button class="linkbtn" id="logout" type="button">Abmelden</button>
     </nav>

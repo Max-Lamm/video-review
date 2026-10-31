@@ -1,6 +1,6 @@
 # Phase 4: Bericht Nachtlauf
 
-**Stand: weiter bei Punkt 10**
+**Stand: weiter bei Punkt 11**
 
 Plan: `2026-10-31-phase4-feedback-plan.md`. Branch `phase4-feedback`, nichts gepusht, nichts deployt.
 
@@ -14,6 +14,7 @@ Plan: `2026-10-31-phase4-feedback-plan.md`. Branch `phase4-feedback`, nichts gep
 | 7 Player-Look mit Tempo | fertig | siehe git log | e2e: Play/Pause, Tempo-Menü per Maus und Tastatur, Tempo überlebt neue Quelle, Leertaste, Marker, Kartensprung ohne Autoplay, Tippen aus der Leiste, Ausblenden, Handy-Breite. Sichtprüfung per Screenshot. Safari und iPhone (Vollbild, Touch) offen |
 | 8 Download pro Video | fertig | siehe git log | unit: alle 20 Kombinationen Projekt × Video, Parser, Migration auf altem Schema. smoke: Override setzen, ungültig 422, Kundenseite zeigt nur Original. e2e: Dialog zeigt „Wie Projekt (…)“, speichert. Migration gegen echte Alt-DB vom main-Code |
 | 9 Aktionen-Menü | fertig | siehe git log | e2e: Rechtsklick, Kopf mit Titel, Pfeiltasten, Escape, Knopf in Kacheln öffnet Dropdown am Knopf, Bearbeiten öffnet Dialog, Klick daneben schließt. Screenshot geprüft |
+| 10 Links-Ansicht | fertig | siehe git log | smoke: ohne Login 401, Projekt, Video mit Projekttitel, Einzelvideo. e2e: Nav aktiv, Schloss, URL, Download, Aufrufe, Kopieren in die Zwischenablage, Sprung ins Projekt. Screenshot geprüft |
 
 ## Entscheidungen ohne Max
 
@@ -31,3 +32,4 @@ Plan: `2026-10-31-phase4-feedback-plan.md`. Branch `phase4-feedback`, nichts gep
 - Punkt 8: Die API nimmt weiter `no_download` an (für alte Browser-Tabs nach dem Deploy).
 - Punkt 8: Die Migration läuft beim ersten Aufruf nach dem Deploy (jede Anfrage prüft die Spalte). Geprüft gegen eine Datenbank, die der Code von `main` angelegt hat: `no_download = 1` wird `off`, sonst `inherit`, Einzelvideos behalten `download`, ein zweiter Start ändert nichts.
 - Punkt 9: Genau wie in Transfer. In der Liste am Desktop bleiben die Symbole beim Hover, dazu öffnet ein Rechtsklick das Menü. In der Kachelansicht und am Handy öffnet der Knopf „Aktionen“ (⋯) das Menü als Dropdown. Vorher hat er nur die Zeile ausgewählt.
+- Punkt 10: Die Links-Ansicht ist eine Liste wie in Transfer, keine Tabelle mit Spalten. Pro Zeile: Titel, Schloss bei Passwort, Ziel (Videos/Projekt), URL, Download, Aufrufe. Aktionen: kopieren, ansehen, bearbeiten. Projektseiten zählen keine Aufrufe, deshalb steht dort keine Zahl.

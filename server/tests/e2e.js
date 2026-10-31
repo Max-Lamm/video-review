@@ -401,6 +401,36 @@ test('Punkt 9: Aktionen-Menü wie in Transfer', async ({ admin, csrf }) => {
   await page.close();
 });
 
+test('Punkt 10: Ansicht aller Links', async ({ browser, admin, csrf }) => {
+  const p = await createProject(admin, csrf, { title: 'e2e-links-proj', password: 'geheim-123' });
+  await createVideo(admin, csrf, { title: 'e2e-links-im-projekt', project_id: p.id });
+  const single = await createVideo(admin, csrf, { title: 'e2e-links-einzeln', download: 'mp4' });
+  const ctx = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
+  await ctx.addCookies((await admin.cookies()));
+  const page = await ctx.newPage();
+  await page.goto(`${base}/admin#/links`);
+  await page.waitForSelector('.lrow');
+  check('Nav: Links aktiv', await page.locator('[data-nav="links"].is-active').count() === 1);
+  await shot(page, 'p10-links');
+  const proj = page.locator('.lrow', { hasText: 'e2e-links-proj' }).first();
+  check('Projekt-Link mit Schloss', await proj.locator('.lrow__lock').count() === 1);
+  check('Projekt-Link zeigt URL', (await proj.textContent()).includes(`/p/${p.slug}`));
+  const inProj = page.locator('.lrow', { hasText: 'e2e-links-im-projekt' });
+  check('Video im Projekt nennt das Projekt', (await inProj.textContent()).includes('im Projekt e2e-links-proj'));
+  const one = page.locator('.lrow', { hasText: 'e2e-links-einzeln' });
+  check('Einzelvideo zeigt Download', (await one.textContent()).includes('Download MP4'));
+  check('Einzelvideo zeigt Aufrufe', (await one.textContent()).includes('0 Aufrufe'));
+  check('keine Auswahlleiste', !(await page.isVisible('#selbar')));
+  await one.locator('[aria-label="Link kopieren"]').click();
+  eq('Kopieren schreibt den Link', `${base}/r/${single.slug}`, await page.evaluate(() => navigator.clipboard.readText()));
+  await inProj.locator('.lrow__target').click();
+  await page.waitForURL(new RegExp(`#/projekt/${p.id}$`));
+  ok('Projektname führt ins Projekt');
+  await page.waitForSelector('.row[data-key^="v:"]');
+  check('Auswahlleiste im Projekt wieder da', await page.isVisible('#selbar'));
+  await ctx.close();
+});
+
 /* ---------- Start ---------- */
 
 (async () => {

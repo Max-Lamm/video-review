@@ -65,6 +65,7 @@ echo
 echo "Admin-Endpunkte ohne Session"
 J='Content-Type: application/json'
 check "Bibliothek"            401 "$(code "$BASE/admin/library")"
+check "Links"                 401 "$(code "$BASE/admin/links")"
 check "Projekt ansehen"       401 "$(code "$BASE/admin/projects/1")"
 check "Projekt anlegen"       401 "$(code -X POST -H "$J" -d '{"title":"x","download":"off"}' "$BASE/admin/projects")"
 check "Projekt bearbeiten"    401 "$(code -X POST -H "$J" -d '{}' "$BASE/admin/projects/1")"
@@ -229,6 +230,10 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     check "Eigener Download: Kundenseite ohne Menü" 0 "$(curl -s "$BASE/r/$VSLUG2" | grep -c 'id="dl-toggle"')"
     check "Eigener Download ungültig" 422 "$(post_code "/admin/videos/$VID2" '{"title":"smoke-pv","download_override":"alles"}')"
     post "/admin/videos/$VID2" '{"title":"smoke-pv","download_override":"inherit"}'
+    LINKS="$(auth_body "$BASE/admin/links")"
+    check "Links: Projekt" 1 "$(echo "$LINKS" | php -r '$d = json_decode(stream_get_contents(STDIN), true); echo count(array_filter($d["projects"], fn($p) => $p["title"] === "smoke-proj"));')"
+    check "Links: Video im Projekt mit Projekttitel" smoke-proj "$(echo "$LINKS" | php -r '$d = json_decode(stream_get_contents(STDIN), true); foreach ($d["videos"] as $v) if ($v["title"] === "smoke-pv") echo $v["project_title"];')"
+    check "Links: Einzelnes Video" 1 "$(echo "$LINKS" | php -r '$d = json_decode(stream_get_contents(STDIN), true); foreach ($d["videos"] as $v) if ($v["title"] === "smoke-1") echo $v["project_title"] === null ? 1 : 0;')"
     check "Wieder wie Projekt" both "$(pfield "$PID" videos.0.effective_download)"
     post "/admin/videos/$VID2" '{"title":""}'
     check "Videotitel leer" 422 "$RCODE"

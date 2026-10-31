@@ -218,6 +218,26 @@ function handle_library(): never {
     json_out(['projects' => $projects, 'videos' => $videos, 'share_base' => share_base()]);
 }
 
+/**
+ * GET /admin/links: alle Kunden-Links auf einen Blick, wie in Transfer.
+ * Projekte und alle Videos (einzeln und in Projekten), ohne Papierkorb.
+ */
+function handle_links(): never {
+    $projects = [];
+    $videos = [];
+    foreach (db_all('SELECT * FROM projects WHERE trashed_at IS NULL ORDER BY title COLLATE NOCASE') as $p) {
+        $cards = project_video_cards($p);
+        $projects[] = project_card($p, $cards);
+        foreach ($cards as $c) {
+            $videos[] = $c + ['project_title' => $p['title']];
+        }
+    }
+    foreach (db_all('SELECT * FROM videos WHERE project_id IS NULL AND trashed_at IS NULL') as $v) {
+        $videos[] = video_card($v, null) + ['project_title' => null];
+    }
+    json_out(['projects' => $projects, 'videos' => sort_video_cards($videos), 'share_base' => share_base()]);
+}
+
 /** GET /admin/projects/<id> */
 function handle_get_project(int $id): never {
     $p = admin_project($id);

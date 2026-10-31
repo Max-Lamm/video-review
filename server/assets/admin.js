@@ -2,6 +2,7 @@
  * Admin im Aufbau von Transfer. Ansichten über den Hash:
  *   #/              Startseite „Reviews": Projekte und Einzelne Videos
  *   #/projekt/<id>  Projektseite
+ *   #/links         alle Kunden-Links
  *   #/papierkorb    Papierkorb
  *
  * Klick auf eine Kachel öffnet sie: ein Projekt auf seiner Seite, ein Video
@@ -114,6 +115,7 @@ function setLayout(layout) {
 function parseHash() {
   const hash = location.hash.replace(/^#/, '') || '/';
   if (hash === '/papierkorb') return { name: 'trash', id: null };
+  if (hash === '/links') return { name: 'links', id: null };
   const m = hash.match(/^\/projekt\/(\d+)$/);
   return m ? { name: 'project', id: Number(m[1]) } : { name: 'home', id: null };
 }
@@ -141,6 +143,7 @@ export async function load(keepSelection = false) {
     if (route.name === 'home') data = await api('/admin/library');
     else if (route.name === 'project') data = await api(`/admin/projects/${route.id}`);
     else if (route.name === 'trash') data = await api('/admin/trash');
+    else if (route.name === 'links') data = await api('/admin/links');
     if (seq !== loadSeq) return;
     state.data = data;
   } catch (e) {
@@ -425,6 +428,54 @@ function trashRow(item) {
     rowActions(item));
 }
 
+/* ---------- Links (wie in Transfer) ---------- */
+
+const DL_SHORT = { off: 'kein Download', mp4: 'Download MP4', original: 'Download Original', both: 'Download MP4 + Original' };
+
+function linkRow(item) {
+  const c = item.card;
+  const isProject = item.type === 'project';
+  const target = isProject
+    ? plural(c.video_count, 'Video', 'Videos')
+    : (c.project_title ? `im Projekt ${c.project_title}` : 'einzelnes Video');
+  const views = isProject ? null
+    : `${plural(c.view_count, 'Aufruf', 'Aufrufe')}${c.last_viewed_at ? `, zuletzt ${fmtDateTime(c.last_viewed_at)}` : ''}`;
+  const dl = DL_SHORT[isProject ? c.download : c.effective_download] || '';
+  const acts = [
+    { key: 'link', label: 'Link kopieren', fn: () => copyLink(item) },
+    { key: 'eye', label: 'Ansehen', fn: () => openView(item) },
+    isProject
+      ? { key: 'edit', label: 'Bearbeiten', fn: () => handlers.editProject(c) }
+      : { key: 'edit', label: 'Bearbeiten', fn: () => handlers.editVideo(c) },
+  ];
+  return h('div', { class: 'lrow', dataset: { key: item.key } },
+    h('div', { class: 'lrow__main' },
+      h('div', { class: 'lrow__title' },
+        h('span', { class: 'lrow__name' }, c.title),
+        c.has_password && h('span', { class: 'lrow__lock', title: 'mit Passwort', 'aria-label': 'mit Passwort' }, icon('lock'))),
+      h('div', { class: 'lrow__sub' },
+        c.project_id != null && !isProject
+          ? h('button', { type: 'button', class: 'linkbtn lrow__target', onclick: () => navigate(`#/projekt/${c.project_id}`) }, target)
+          : h('span', { class: 'lrow__target' }, target)),
+      h('div', { class: 'lrow__sub muted' },
+        h('span', { class: 'lrow__url' }, shareBase() + viewPath(item)),
+        ' · ', [dl, views].filter(Boolean).join(' · '))),
+    h('span', { class: 'c-actions' }, ...acts.map((a) => iconButton(a))));
+}
+
+function renderLinks() {
+  const d = state.data;
+  $('list').classList.remove('is-grid');
+  const section = (title, rows, empty) => h('section', { class: 'links' },
+    h('h2', { class: 'links__head' }, title, h('span', { class: 'muted' }, rows.length ? ` ${rows.length}` : '')),
+    rows.length ? rows.map(linkRow) : h('p', { class: 'hint' }, empty));
+  $('list').replaceChildren(
+    section('Projekt-Links', (d.projects || []).map((c) => ({ key: `p:${c.id}`, type: 'project', card: c })),
+      'Noch keine Projekte.'),
+    section('Video-Links', (d.videos || []).map((c) => ({ key: `v:${c.id}`, type: 'video', card: c })),
+      'Noch keine Videos.'));
+}
+
 function renderTrash() {
   const items = currentItems();
   const days = state.data.trash_days;
@@ -447,6 +498,7 @@ function renderList() {
   const list = $('list');
   const { name } = state.route;
   if (name === 'trash' && state.data) { renderTrash(); return; }
+  if (name === 'links' && state.data) { renderLinks(); return; }
   if (!state.data) { list.replaceChildren(h('p', { class: 'hint' }, 'Lade …')); return; }
   const items = currentItems();
   const projects = items.filter((i) => i.type === 'project');
@@ -465,6 +517,7 @@ function renderCrumbs() {
   const crumbs = $('crumbs');
   const { name } = state.route;
   if (name === 'trash') { crumbs.replaceChildren(h('span', { class: 'crumb crumb--static' }, 'Papierkorb')); return; }
+  if (name === 'links') { crumbs.replaceChildren(h('h1', { class: 'crumb crumb--static' }, 'Links')); return; }
   if (name === 'home') { crumbs.replaceChildren(h('h1', { class: 'crumb crumb--static' }, 'Reviews')); return; }
   const title = state.data?.project?.title || '…';
   crumbs.replaceChildren(
@@ -504,11 +557,13 @@ function renderSelbar() {
 
 export function render() {
   const { name } = state.route;
-  document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('is-active', a.dataset.nav === (name === 'trash' ? 'trash' : 'home')));
+  const nav = name === 'project' ? 'home' : name;
+  document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('is-active', a.dataset.nav === nav));
   $('btn-new-project').hidden = name !== 'home';
   $('btn-project-link').hidden = name !== 'project';
   $('btn-project-edit').hidden = name !== 'project';
-  $('btn-upload').hidden = name === 'trash';
+  $('btn-upload').hidden = name === 'trash' || name === 'links';
+  $('selbar').hidden = name === 'links';
   $('btn-empty-trash').hidden = name !== 'trash';
   $('btn-empty-trash').disabled = !state.data?.items?.length;
   renderCrumbs();
