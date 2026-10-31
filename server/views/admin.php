@@ -4,8 +4,7 @@
 <main class="admin">
   <div class="admin__head">
     <div>
-      <p class="section-label">Intern</p>
-      <h1>Reviews</h1>
+      <h1 class="page-title">Reviews</h1>
     </div>
     <button class="btn btn--ghost" id="logout">Abmelden</button>
   </div>

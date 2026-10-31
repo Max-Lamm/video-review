@@ -12,6 +12,7 @@ $title = isset($pageTitle) && $pageTitle !== '' ? $pageTitle : 'Video-Review';
 <meta name="referrer" content="no-referrer">
 <title><?= e($title) ?> · maxlamm Review</title>
 <link rel="icon" href="/assets/logo.png" type="image/png">
+<link rel="stylesheet" href="<?= e(asset_url('base.css')) ?>">
 <link rel="stylesheet" href="<?= e(asset_url('style.css')) ?>">
 </head>
 <body<?= !empty($withFooter) ? ' class="pub"' : '' ?>>

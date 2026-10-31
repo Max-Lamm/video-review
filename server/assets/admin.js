@@ -178,7 +178,7 @@ function renderProjects() {
           '<td class="hide-sm">' + fmtDate(p.created_at) + '</td>' +
           '<td>' + esc(STATUS_LABEL[p.video_status] || p.video_status) + '</td>' +
           '<td>' + p.comment_count +
-            (p.open_count ? ' <span class="badge">' + p.open_count + ' offen</span>' : '') + '</td>' +
+            (p.open_count ? ' <span class="badge badge--solid">' + p.open_count + ' offen</span>' : '') + '</td>' +
           '<td class="hide-sm">' + p.view_count +
             (p.last_viewed_at ? '<br><span class="muted">zuletzt ' + esc(fmtDateTime(p.last_viewed_at)) + '</span>' : '') + '</td>' +
           '<td><div class="row-actions">' + rowActions(p) + '</div></td>' +

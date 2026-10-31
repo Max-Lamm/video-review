@@ -4,8 +4,7 @@
 ?>
 <main class="review">
   <div class="review__head">
-    <p class="section-label">Review</p>
-    <h1><?= e($project['title']) ?></h1>
+    <h1 class="page-title"><?= e($project['title']) ?></h1>
   </div>
 
   <div class="layout">

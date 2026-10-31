@@ -3,8 +3,7 @@
 ?>
 <main class="login">
   <form id="unlock-form" class="login__card" data-slug="<?= e($slug) ?>">
-    <p class="section-label">Review</p>
-    <h1>Passwort erforderlich</h1>
+    <h1 class="page-title">Passwort erforderlich</h1>
     <label for="password">Passwort</label>
     <input id="password" type="password" autocomplete="current-password" autofocus required>
     <button class="btn" type="submit">Öffnen</button>

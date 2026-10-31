@@ -1,7 +1,6 @@
 <main class="login">
   <form id="login-form" class="login__card">
-    <p class="section-label">Intern</p>
-    <h1>Review</h1>
+    <h1 class="page-title">Review</h1>
     <label for="password">Passwort</label>
     <input id="password" type="password" autocomplete="current-password" autofocus required>
 <?php if (totp_enabled()): ?>
