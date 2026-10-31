@@ -52,7 +52,7 @@ server/
                        login.js, unlock.js, processing.js, style.css, base.css, vendor/, Schriften, Logo
   .htaccess
   config.sample.php
-  tests/               smoke.sh, unit.php, fake_bunny.php, config.test.php, bunny_probe.php
+  tests/               smoke.sh, unit.php, e2e.sh, e2e.js, fake_bunny.php, config.test.php, bunny_probe.php
 deploy.sh
 ```
 
@@ -284,6 +284,10 @@ rm -rf "$(php -r 'echo sys_get_temp_dir();')/review-smoke"
 php -S localhost:8091 server/tests/fake_bunny.php &
 REVIEW_CONFIG="$PWD/server/tests/config.test.php" php -S localhost:8080 -t server server/index.php &
 ADMIN_PASSWORD=smoke-test-passwort FAKE_BUNNY=http://localhost:8091 ./server/tests/smoke.sh
+
+# Browser-Test (startet eigene Server auf 8180/8191, braucht ffmpeg,
+# Google Chrome und Playwright global). E2E_ONLY=<Teil des Namens> filtert.
+bash server/tests/e2e.sh
 ```
 
 ## Nach dem Deploy prüfen

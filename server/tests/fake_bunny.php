@@ -13,7 +13,7 @@ declare(strict_types=1);
  *   POST /_fake/status/<guid>      Felder des Videos überschreiben, z. B.
  *                                  {"status":4,"hasMP4Fallback":true,"availableResolutions":"720p,1080p"}
  */
-$store = sys_get_temp_dir() . '/fake_bunny.json';
+$store = getenv('FAKE_BUNNY_DB') ?: sys_get_temp_dir() . '/fake_bunny.json';
 $db = is_file($store)
     ? json_decode((string)file_get_contents($store), true)
     : ['videos' => [], 'tus' => [], 'fail_next' => false];

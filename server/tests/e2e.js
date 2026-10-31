@@ -1,0 +1,150 @@
+/*
+ * Browser-Test der Kunden- und Admin-Ansicht gegen den Fake-Bunny (Aufruf
+ * über tests/e2e.sh). Die Testdaten entstehen über die Admin-API, die
+ * HLS-Anfragen an das Bunny-CDN fängt page.route() ab und liefert den
+ * Testclip aus dem Temp-Verzeichnis.
+ */
+const { chromium } = require('playwright');
+const fs = require('fs');
+const path = require('path');
+
+const [base, fake, hlsDir, hlsHochDir] = process.argv.slice(2);
+let failed = 0;
+let passed = 0;
+const ok = (msg) => { passed++; console.log('ok   ' + msg); };
+const fail = (msg) => { failed++; console.log('FAIL ' + msg); };
+const check = (msg, cond) => (cond ? ok(msg) : fail(msg));
+const eq = (msg, want, got) => (want === got ? ok(msg) : fail(`${msg} (erwartet ${JSON.stringify(want)}, bekommen ${JSON.stringify(got)})`));
+
+// Bunny-GUIDs, die den Hochkant-Clip bekommen.
+const hochGuids = new Set();
+
+/* ---------- Testdaten über die API ---------- */
+
+async function api(ctx, csrf, method, url, data) {
+  const r = await ctx.request.fetch(base + url, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
+    data: data === undefined ? undefined : JSON.stringify(data),
+  });
+  let body = null;
+  try { body = await r.json(); } catch (e) { /* kein JSON */ }
+  return { status: r.status(), body };
+}
+
+async function login(ctx) {
+  const r = await api(ctx, null, 'POST', '/admin/login', { password: 'test' });
+  if (r.status !== 200) throw new Error('Login fehlgeschlagen: ' + r.status);
+  return r.body.csrf;
+}
+
+async function fakeStatus(guid, fields) {
+  await fetch(`${fake}/_fake/status/${guid}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(fields),
+  });
+}
+
+/** Legt ein fertiges Video an. Ergebnis: Antwort von POST /admin/videos. */
+async function createVideo(ctx, csrf, fields, opts = {}) {
+  const r = await api(ctx, csrf, 'POST', '/admin/videos', {
+    filename: 'clip.mp4', project_id: null, download: 'off', ...fields,
+  });
+  if (r.status !== 201) throw new Error('Video anlegen: ' + r.status + ' ' + JSON.stringify(r.body));
+  await readyVersion(ctx, csrf, r.body.version_id, r.body.upload.guid, opts);
+  return r.body;
+}
+
+async function readyVersion(ctx, csrf, versionId, guid, opts = {}) {
+  if (opts.hoch) hochGuids.add(guid);
+  await api(ctx, csrf, 'POST', `/admin/versions/${versionId}/uploaded`);
+  await fakeStatus(guid, { status: 4, framerate: 25, length: opts.hoch ? 6 : 10,
+    width: opts.hoch ? 360 : 640, height: opts.hoch ? 640 : 360 });
+  // Der Status wird beim nächsten Lesen abgeholt.
+  await api(ctx, csrf, 'GET', '/admin/library');
+}
+
+async function newVersion(ctx, csrf, videoId, opts = {}) {
+  const r = await api(ctx, csrf, 'POST', `/admin/videos/${videoId}/versions`, { filename: 'clip-v2.mp4' });
+  if (r.status !== 201 && r.status !== 200) throw new Error('Neue Version: ' + r.status + ' ' + JSON.stringify(r.body));
+  await readyVersion(ctx, csrf, r.body.version_id, r.body.upload.guid, opts);
+  return r.body;
+}
+
+async function addComment(ctx, slug, author, t, body) {
+  const r = await api(ctx, null, 'POST', `/api/review/${slug}/comments`, { author, t, body });
+  if (r.status !== 201 && r.status !== 200) throw new Error('Kommentar: ' + r.status);
+  return r.body;
+}
+
+/* ---------- Browser ---------- */
+
+async function newContext(browser, opts = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...opts });
+  await ctx.route('https://vz-fake.b-cdn.net/**', (route) => {
+    const u = new URL(route.request().url());
+    const name = path.basename(u.pathname);
+    const dir = [...hochGuids].some((g) => u.pathname.includes(g)) ? hlsHochDir : hlsDir;
+    const file = path.join(dir, name);
+    if (!fs.existsSync(file)) return route.fulfill({ status: 404, body: '' });
+    const type = name.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl'
+      : name.endsWith('.ts') ? 'video/mp2t' : 'application/octet-stream';
+    return route.fulfill({ status: 200, contentType: type, body: fs.readFileSync(file),
+      headers: { 'Access-Control-Allow-Origin': '*' } });
+  });
+  return ctx;
+}
+
+async function waitForVideo(page) {
+  await page.waitForFunction(() => {
+    const v = document.getElementById('player');
+    return v && v.readyState >= 2 && v.duration > 0;
+  }, null, { timeout: 15000 });
+}
+
+/* ---------- Tests ---------- */
+
+const tests = [];
+const test = (name, fn) => tests.push({ name, fn });
+
+test('Grundlauf: Video spielt, Kommentar mit Timecode', async ({ browser, admin, csrf }) => {
+  const v = await createVideo(admin, csrf, { title: 'e2e-grund' });
+  const ctx = await newContext(browser);
+  const page = await ctx.newPage();
+  await page.goto(`${base}/r/${v.slug}`);
+  await waitForVideo(page);
+  ok('Video lädt');
+  await page.evaluate(() => { const p = document.getElementById('player'); p.muted = true; return p.play(); });
+  await page.waitForFunction(() => document.getElementById('player').currentTime > 1.2);
+  ok('Video spielt');
+  await page.fill('#author', 'Kunde Eins');
+  await page.click('#body');
+  await page.keyboard.type('Schnitt zu früh');
+  check('Video pausiert beim Tippen', await page.evaluate(() => document.getElementById('player').paused));
+  check('Zeitchip sichtbar', await page.isVisible('#chip'));
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.comment');
+  eq('Kommentar erscheint', 'Schnitt zu früh', (await page.textContent('.comment__body')).trim());
+  check('Kommentar hat Timecode', (await page.locator('.comment .seek').count()) === 1);
+  await ctx.close();
+});
+
+/* ---------- Start ---------- */
+
+(async () => {
+  const browser = await chromium.launch({ channel: 'chrome' });
+  const admin = await browser.newContext();
+  const csrf = await login(admin);
+  const only = process.env.E2E_ONLY || '';
+  for (const t of tests) {
+    if (only && !t.name.includes(only)) continue;
+    console.log('\n# ' + t.name);
+    try {
+      await t.fn({ browser, admin, csrf });
+    } catch (e) {
+      fail(t.name + ': ' + (e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e));
+    }
+  }
+  await browser.close();
+  console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
+  process.exit(failed ? 1 : 0);
+})();
