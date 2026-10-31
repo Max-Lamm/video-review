@@ -1,23 +1,23 @@
 # Phase 4: Bericht Nachtlauf
 
-**Stand: weiter bei Punkt Abschluss**
+**Stand: alle Punkte durch. Nichts gepusht, nichts deployt, nichts nach `main` gemergt.**
 
 Plan: `2026-10-31-phase4-feedback-plan.md`. Branch `phase4-feedback`, nichts gepusht, nichts deployt.
 
 | Punkt | Status | Commit | Geprüft |
 |---|---|---|---|
-| 0 Browser-Tests | fertig | siehe git log | e2e grün im echten Chrome (H.264-HLS aus ffmpeg) |
-| 1 Tippen fokussiert | fertig | siehe git log | e2e: erstes Zeichen landet, Video pausiert, Kürzel/Leertaste/Namensfeld unberührt |
-| 2 Kommentatoren-Farben | fertig | siehe git log | e2e: verschiedene Namen verschieden, gleicher Name gleich; Kontrast Initiale ≥ 5:1 |
-| 3+4 Versionsauswahl mittig, Datum | fertig (ein Commit, gleiche Stelle im Markup) | siehe git log | e2e: über dem Video, mittig, Datum bei aktueller und alter Version, Handy einzeilig. Verschiedene Upload-Daten nicht testbar (beide Versionen entstehen am selben Tag) |
-| 5+6 Erledigt und EDL nur Admin | fertig (ein Commit) | siehe git log | smoke: ohne Login 401, ohne CSRF 401, mit Login 200, Kunde liest done. e2e: Kunde ohne Knopf, mit Markierung, ohne EDL. Admin hakt per Klick ab, EDL-Download mit Markern |
-| 7 Player-Look mit Tempo | fertig | siehe git log | e2e: Play/Pause, Tempo-Menü per Maus und Tastatur, Tempo überlebt neue Quelle, Leertaste, Marker, Kartensprung ohne Autoplay, Tippen aus der Leiste, Ausblenden, Handy-Breite. Sichtprüfung per Screenshot. Safari und iPhone (Vollbild, Touch) offen |
-| 8 Download pro Video | fertig | siehe git log | unit: alle 20 Kombinationen Projekt × Video, Parser, Migration auf altem Schema. smoke: Override setzen, ungültig 422, Kundenseite zeigt nur Original. e2e: Dialog zeigt „Wie Projekt (…)“, speichert. Migration gegen echte Alt-DB vom main-Code |
-| 9 Aktionen-Menü | fertig | siehe git log | e2e: Rechtsklick, Kopf mit Titel, Pfeiltasten, Escape, Knopf in Kacheln öffnet Dropdown am Knopf, Bearbeiten öffnet Dialog, Klick daneben schließt. Screenshot geprüft |
-| 10 Links-Ansicht | fertig | siehe git log | smoke: ohne Login 401, Projekt, Video mit Projekttitel, Einzelvideo. e2e: Nav aktiv, Schloss, URL, Download, Aufrufe, Kopieren in die Zwischenablage, Sprung ins Projekt. Screenshot geprüft |
-| 11 Besucher-Count auf der Kachel | fertig | siehe git log | e2e: zwei Aufrufe ergeben „2“, ohne Aufrufe kein Badge, Kunden-Projektseite ohne Zähler. Screenshot geprüft |
-| 12 Hochkant-Entwurf | Entwurf auf Branch `phase4-hochkant` (`c43f3a7`), nicht in `phase4-feedback` | c43f3a7 | e2e: 16:9 unverändert (Breite und Verhältnis), 9:16 erkannt, passt ins Fenster, Kommentare rechts und breiter, Handy höchstens 65 % hoch und mittig. Screenshots geprüft |
-| 13 Drag & Drop verschieben | fertig (mit Nachbesserung, siehe unten) | siehe git log | e2e: Datei-Drop lädt weiter hoch, internes Ziehen ohne Upload-Fläche, Ziel markiert, ohne Passwort sofort, mit Passwort Dialog mit Ziel und Warnung, zurück über „Reviews“, Mehrfachauswahl |
+| 0 Browser-Tests | fertig | `29640a2` | e2e grün im echten Chrome (H.264-HLS aus ffmpeg) |
+| 1 Tippen fokussiert | fertig | `0cfec23` | e2e: erstes Zeichen landet, Video pausiert, Kürzel/Leertaste/Namensfeld unberührt |
+| 2 Kommentatoren-Farben | fertig | `11a1eca` | e2e: verschiedene Namen verschieden, gleicher Name gleich; Kontrast Initiale ≥ 5:1 |
+| 3+4 Versionsauswahl mittig, Datum | fertig (ein Commit, gleiche Stelle im Markup) | `aaaa878` | e2e: über dem Video, mittig, Datum bei aktueller und alter Version, Handy einzeilig. Verschiedene Upload-Daten nicht testbar (beide Versionen entstehen am selben Tag) |
+| 5+6 Erledigt und EDL nur Admin | fertig (ein Commit) | `e41bf12` | smoke: ohne Login 401, ohne CSRF 401, mit Login 200, Kunde liest done. e2e: Kunde ohne Knopf, mit Markierung, ohne EDL. Admin hakt per Klick ab, EDL-Download mit Markern |
+| 7 Player-Look mit Tempo | fertig | `45816ee` | e2e: Play/Pause, Tempo-Menü per Maus und Tastatur, Tempo überlebt neue Quelle, Leertaste, Marker, Kartensprung ohne Autoplay, Tippen aus der Leiste, Ausblenden, Handy-Breite. Sichtprüfung per Screenshot. Safari und iPhone (Vollbild, Touch) offen |
+| 8 Download pro Video | fertig | `81659b1` | unit: alle 20 Kombinationen Projekt × Video, Parser, Migration auf altem Schema. smoke: Override setzen, ungültig 422, Kundenseite zeigt nur Original. e2e: Dialog zeigt „Wie Projekt (…)“, speichert. Migration gegen echte Alt-DB vom main-Code |
+| 9 Aktionen-Menü | fertig | `03b46e5` | e2e: Rechtsklick, Kopf mit Titel, Pfeiltasten, Escape, Knopf in Kacheln öffnet Dropdown am Knopf, Bearbeiten öffnet Dialog, Klick daneben schließt. Screenshot geprüft |
+| 10 Links-Ansicht | fertig | `888ae8e` | smoke: ohne Login 401, Projekt, Video mit Projekttitel, Einzelvideo. e2e: Nav aktiv, Schloss, URL, Download, Aufrufe, Kopieren in die Zwischenablage, Sprung ins Projekt. Screenshot geprüft |
+| 11 Besucher-Count auf der Kachel | fertig | `6f27abf` | e2e: zwei Aufrufe ergeben „2“, ohne Aufrufe kein Badge, Kunden-Projektseite ohne Zähler. Screenshot geprüft |
+| 12 Hochkant-Entwurf | Entwurf auf Branch `phase4-hochkant` (`c43f3a7`), nicht in `phase4-feedback` | `c43f3a7` | e2e: 16:9 unverändert (Breite und Verhältnis), 9:16 erkannt, passt ins Fenster, Kommentare rechts und breiter, Handy höchstens 65 % hoch und mittig. Screenshots geprüft |
+| 13 Drag & Drop verschieben | fertig (mit Nachbesserung, siehe unten) | `db73c13`, `e3699ce` | e2e: Datei-Drop lädt weiter hoch, internes Ziehen ohne Upload-Fläche, Ziel markiert, ohne Passwort sofort, mit Passwort Dialog mit Ziel und Warnung, zurück über „Reviews“, Mehrfachauswahl |
 
 ## Entscheidungen ohne Max
 
@@ -45,3 +45,26 @@ Plan: `2026-10-31-phase4-feedback-plan.md`. Branch `phase4-feedback`, nichts gep
 - Punkt 13, Nachbesserung: Der erste Commit lief im vollen Testlauf rot. Mein Hilfsskript hat das nicht als Fehler gemeldet und trotzdem committet. Ursache war der Test: Die Startseite war durch die anderen Tests so lang, dass Quelle und Ziel nicht zusammen ins Fenster passten. Dazu wartete der Test mit `waitForFunction` auf eine async-Funktion, das kehrt sofort zurück. Beides ist behoben, das Skript bricht jetzt bei jedem FAIL ab. Bei den Punkten 0 bis 12 habe ich jede Ausgabe gelesen, dort war alles grün.
 - Punkt 13, Nachbesserung: Während Bunny ein Video verarbeitet, lädt der Admin alle 5 Sekunden neu. Ein Neuaufbau mitten im Ziehen bricht das Ziehen ab. Das Nachladen wartet jetzt, solange gezogen wird (wie in Transfer).
 - Punkt 13, bitte von Hand prüfen: Ziehen auf ein Projekt, das weit oben steht, während die Quelle weit unten steht. Der Browser scrollt beim Ziehen am Fensterrand selbst. Das konnte der Test nicht nachstellen.
+
+## Testlauf am Ende
+
+Branch `phase4-feedback`: 199 Unit-Tests, 357 Smoke-Tests, 100 Browser-Tests, alle grün. Der Browser-Test lief zweimal hintereinander grün. Baseline vorher: 164 Unit, 342 Smoke, kein Browser-Test.
+
+## Bitte von Hand prüfen
+
+1. **Safari am Mac:** Kundensicht öffnen. Player-Leiste, Tempo-Menü, Vollbild, Tippen ohne Klick (Fokus springt ins Feld, erstes Zeichen landet).
+2. **iPhone:** Player-Leiste, Vollbild (Apples Player übernimmt), Tempo-Menü per Tipp, Lautstärke-Regler fehlt dort absichtlich. Tippen ohne Klick ist am Handy egal, dort gibt es keine Tastatur ohne Feld.
+3. **Echte Bunny-Wiedergabe:** ein echtes Review mit Tempo 0,25× und 2×, danach eine Weile laufen lassen (Token-Erneuerung behält das Tempo).
+4. **Erledigt:** als Kunde im privaten Fenster kein Haken-Knopf, als Admin abhaken. Achtung: Kunden können seit diesem Stand nicht mehr selbst abhaken.
+5. **Drag & Drop** bei langer Liste: Video von unten auf ein Projekt weit oben ziehen.
+6. **Hochkant-Entwurf** (Branch `phase4-hochkant`): mit einem echten 9:16- und 4:5-Video ansehen und entscheiden, ob er bleibt.
+
+## Deploy-Checkliste
+
+1. `git switch main`, dann `git push` (die zwei alten Commits `994222c`, `32cf113`).
+2. `git merge phase4-feedback`. Den Hochkant-Entwurf nur mergen, wenn er bleiben soll: `git merge phase4-hochkant`.
+3. Tests laufen lassen (README, Abschnitt Tests, plus `bash server/tests/e2e.sh`).
+4. `./deploy.sh --dry-run`, dann `./deploy.sh`. Neu hochgeladen wird auch `assets/player.js`.
+5. Die Migration (Spalte `download_override`) läuft beim ersten Aufruf von selbst. Danach einmal `/admin` öffnen und ein Video im Projekt bearbeiten: Das Feld „Download“ zeigt „Wie Projekt (…)“.
+6. Ein Test-Review im privaten Fenster als Kunde öffnen.
+7. `git push`.
