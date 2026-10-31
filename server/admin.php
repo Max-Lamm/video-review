@@ -34,56 +34,186 @@ function parse_download_mode(mixed $value): ?string {
     return in_array($value, ['off', 'mp4', 'original', 'both'], true) ? $value : null;
 }
 
-function find_project_by_id(int $id): array {
-    $p = db_one('SELECT * FROM projects WHERE id = :id', [':id' => $id]);
-    if (!$p) {
+/** Eingabe von Titel prüfen, getrimmt zurückgeben. */
+function parse_title(mixed $value): string {
+    $title = trim((string)$value);
+    if ($title === '' || mb_strlen($title) > 200) {
+        json_fail(422, 'Bitte einen Titel angeben (max. 200 Zeichen).');
+    }
+    return $title;
+}
+
+/** Projekt für den Admin. Ein Projekt im Papierkorb gibt es hier nicht. */
+function admin_project(int $id): array {
+    $p = find_project($id);
+    if (!$p || $p['trashed_at'] !== null) {
         json_fail(404, 'Projekt nicht gefunden');
     }
     return $p;
 }
 
-/** GET /admin/projects */
-function handle_list_projects(): never {
-    $projects = db_all('SELECT * FROM projects ORDER BY created_at DESC');
-    $out = [];
-    foreach ($projects as $p) {
-        $p = backfill_fps(refresh_video_status($p));
-        $counts = db_one(
-            'SELECT COUNT(*) AS total, SUM(CASE WHEN done = 0 THEN 1 ELSE 0 END) AS open
-               FROM comments WHERE project_id = :pid',
-            [':pid' => (int)$p['id']]
-        );
-        $out[] = [
-            'id'            => (int)$p['id'],
-            'slug'          => $p['slug'],
-            'title'         => $p['title'],
-            'video_status'  => $p['video_status'],
-            'download'      => $p['download'],
-            'has_password'  => $p['password_hash'] !== null,
-            'created_at'    => $p['created_at'],
-            'fps'            => $p['fps'] === null ? null : (float)$p['fps'],
-            'start_tc'       => $p['start_tc'],
-            'view_count'     => (int)$p['view_count'],
-            'last_viewed_at' => $p['last_viewed_at'],
-            'comment_count' => (int)($counts['total'] ?? 0),
-            'open_count'    => (int)($counts['open'] ?? 0),
-        ];
+/** Video für den Admin. Im Papierkorb, selbst oder über das Projekt, gibt es das Video hier nicht. */
+function admin_video(int $id): array {
+    $v = find_video($id);
+    if (!$v || video_is_trashed($v)) {
+        json_fail(404, 'Video nicht gefunden');
     }
-    json_out(['projects' => $out, 'share_base' => rtrim((string)config()['PUBLIC_BASE_URL'], '/')]);
+    return $v;
 }
 
-/**
- * POST /admin/projects
- *
- * Legt zuerst das Video bei Bunny an, dann den Eintrag. Scheitert Bunny,
- * entsteht kein Eintrag. Der Browser lädt danach mit der Signatur direkt
- * zu Bunny hoch, die Datei läuft nie über diesen Server.
- */
-function handle_create_project(array $body): never {
-    $title = trim((string)($body['title'] ?? ''));
-    if ($title === '' || mb_strlen($title) > 200) {
-        json_fail(422, 'Bitte einen Titel angeben (max. 200 Zeichen).');
+function admin_version(int $id): array {
+    $ver = find_version($id);
+    if (!$ver || $ver['trashed_at'] !== null) {
+        json_fail(404, 'Version nicht gefunden');
     }
+    admin_video((int)$ver['video_id']);
+    return $ver;
+}
+
+function share_base(): string {
+    return rtrim((string)config()['PUBLIC_BASE_URL'], '/');
+}
+
+/** Passwortwunsch des Admins: [neuer Hash, Erhöhung von password_version]. */
+function parse_password_action(array $body, ?string $currentHash): array {
+    switch ((string)($body['password_action'] ?? '')) {
+        case 'keep':
+            return [$currentHash, 0];
+        case 'set':
+            $password = (string)($body['password'] ?? '');
+            if ($password === '' || mb_strlen($password) > 200) {
+                json_fail(422, 'Bitte ein neues Passwort angeben (max. 200 Zeichen).');
+            }
+            return [password_hash($password, PASSWORD_DEFAULT), 1];
+        case 'remove':
+            return [null, 1];
+        default:
+            json_fail(422, 'Ungültige Passwort-Aktion.');
+    }
+}
+
+/** Neue Slugs für Projekte und Videos. UNIQUE würde eine Kollision sonst als 500 melden. */
+function new_slug(string $table): string {
+    do {
+        $slug = random_slug();
+    } while (db_one("SELECT 1 FROM {$table} WHERE slug = :s", [':s' => $slug]) !== null);
+    return $slug;
+}
+
+/* ---------- Karten ---------- */
+
+/** Aktuelle Version mit frischem Bunny-Stand und nachgeholter Framerate. */
+function admin_current_version(int $videoId): ?array {
+    $ver = current_version($videoId);
+    return $ver === null ? null : backfill_fps(refresh_version_status($ver));
+}
+
+/** Video mit aktueller Version und Zählern für Bibliothek und Projektansicht. */
+function video_card(array $video, ?array $project): array {
+    $ver = admin_current_version((int)$video['id']);
+    $sums = db_one(
+        'SELECT COALESCE(SUM(view_count), 0) AS views, MAX(last_viewed_at) AS last
+           FROM versions WHERE video_id = :v AND trashed_at IS NULL',
+        [':v' => (int)$video['id']]
+    );
+    return [
+        'id'                 => (int)$video['id'],
+        'slug'               => $video['slug'],
+        'title'              => $video['title'],
+        'project_id'         => $video['project_id'] === null ? null : (int)$video['project_id'],
+        'download'           => $video['download'],
+        'no_download'        => (int)$video['no_download'] === 1,
+        'effective_download' => effective_download($video, $project),
+        'has_password'       => $project !== null
+            ? $project['password_hash'] !== null
+            : $video['password_hash'] !== null,
+        'version'            => $ver === null ? null : [
+            'id'           => (int)$ver['id'],
+            'number'       => (int)$ver['number'],
+            'video_status' => $ver['video_status'],
+            'fps'          => $ver['fps'] === null ? null : (float)$ver['fps'],
+            'created_at'   => $ver['created_at'],
+        ],
+        'open_count'         => $ver === null ? 0 : open_comment_count((int)$ver['id']),
+        'comment_count'      => $ver === null ? 0 : comment_count((int)$ver['id']),
+        'view_count'         => (int)$sums['views'],
+        'last_viewed_at'     => $sums['last'],
+        'thumb'              => $ver === null ? null : thumbnail_url($ver),
+    ];
+}
+
+/** Videos eines Projekts ohne Papierkorb, neueste Version zuerst. */
+function project_video_cards(array $project): array {
+    $videos = db_all(
+        'SELECT * FROM videos WHERE project_id = :p AND trashed_at IS NULL',
+        [':p' => (int)$project['id']]
+    );
+    return sort_video_cards(array_map(fn(array $v) => video_card($v, $project), $videos));
+}
+
+/** Nach Datum der aktuellen Version absteigend, Videos ohne Version zuletzt. */
+function sort_video_cards(array $cards): array {
+    usort($cards, fn(array $a, array $b) =>
+        strcmp((string)($b['version']['created_at'] ?? ''), (string)($a['version']['created_at'] ?? ''))
+        ?: $b['id'] <=> $a['id']);
+    return $cards;
+}
+
+function project_card(array $project, ?array $cards = null): array {
+    $cards ??= project_video_cards($project);
+    $open = 0;
+    $thumbs = [];
+    $dates = [];
+    foreach ($cards as $c) {
+        $open += $c['open_count'];
+        if ($c['version'] !== null) {
+            $dates[] = $c['version']['created_at'];
+        }
+        if ($c['thumb'] !== null && count($thumbs) < 4) {
+            $thumbs[] = $c['thumb'];
+        }
+    }
+    // Ohne aktuelle Version zählt das Anlagedatum des Projekts.
+    $updated = $dates ? max($dates) : $project['created_at'];
+    return [
+        'id'           => (int)$project['id'],
+        'slug'         => $project['slug'],
+        'title'        => $project['title'],
+        'download'     => $project['download'],
+        'has_password' => $project['password_hash'] !== null,
+        'video_count'  => count($cards),
+        'open_count'   => $open,
+        'updated_at'   => $updated,
+        'thumbs'       => $thumbs,
+    ];
+}
+
+/* ---------- Bibliothek und Projekte ---------- */
+
+/** GET /admin/library, Projekte und Einzelne Videos ohne Papierkorb. */
+function handle_library(): never {
+    $projects = [];
+    foreach (db_all('SELECT * FROM projects WHERE trashed_at IS NULL') as $p) {
+        $projects[] = project_card($p);
+    }
+    usort($projects, fn(array $a, array $b) => strcmp($b['updated_at'], $a['updated_at']) ?: $b['id'] <=> $a['id']);
+
+    $singles = db_all('SELECT * FROM videos WHERE project_id IS NULL AND trashed_at IS NULL');
+    $videos = sort_video_cards(array_map(fn(array $v) => video_card($v, null), $singles));
+
+    json_out(['projects' => $projects, 'videos' => $videos, 'share_base' => share_base()]);
+}
+
+/** GET /admin/projects/<id> */
+function handle_get_project(int $id): never {
+    $p = admin_project($id);
+    $cards = project_video_cards($p);
+    json_out(['project' => project_card($p, $cards), 'videos' => $cards, 'share_base' => share_base()]);
+}
+
+/** POST /admin/projects */
+function handle_create_project(array $body): never {
+    $title = parse_title($body['title'] ?? '');
     $download = parse_download_mode($body['download'] ?? 'off');
     if ($download === null) {
         json_fail(422, 'Ungültige Download-Option.');
@@ -92,180 +222,342 @@ function handle_create_project(array $body): never {
     if (mb_strlen($password) > 200) {
         json_fail(422, 'Passwort zu lang (max. 200 Zeichen).');
     }
-    // Nur die Endung, sie gibt dem Original beim Download den richtigen Typ.
-    $ext = original_extension((string)($body['filename'] ?? ''));
+    $slug = new_slug('projects');
+    db_run(
+        'INSERT INTO projects (slug, title, download, password_hash, created_at)
+         VALUES (:slug, :title, :dl, :pw, :created)',
+        [
+            ':slug'    => $slug,
+            ':title'   => $title,
+            ':dl'      => $download,
+            ':pw'      => $password === '' ? null : password_hash($password, PASSWORD_DEFAULT),
+            ':created' => now_iso(),
+        ]
+    );
+    json_out([
+        'ok'   => true,
+        'id'   => db()->lastInsertRowID(),
+        'slug' => $slug,
+        'url'  => share_base() . '/p/' . $slug,
+    ], 201);
+}
 
+/**
+ * POST /admin/projects/<id>
+ *
+ * Jede Änderung am Passwort erhöht password_version. Damit enden alle
+ * Freigaben, auch die von Kunden, die das alte Passwort kennen.
+ */
+function handle_update_project(int $id, array $body): never {
+    $p = admin_project($id);
+    $title = parse_title($body['title'] ?? '');
+    $download = parse_download_mode($body['download'] ?? null);
+    if ($download === null) {
+        json_fail(422, 'Ungültige Download-Option.');
+    }
+    [$hash, $bump] = parse_password_action($body, $p['password_hash']);
+
+    db_run(
+        'UPDATE projects
+            SET title = :title, download = :dl, password_hash = :pw,
+                password_version = password_version + :bump
+          WHERE id = :id',
+        [':title' => $title, ':dl' => $download, ':pw' => $hash, ':bump' => $bump, ':id' => $id]
+    );
+    json_out(['ok' => true]);
+}
+
+/* ---------- Videos und Versionen ---------- */
+
+/**
+ * Legt bei Bunny ein Video für eine neue Version an und trägt die Version ein.
+ * Scheitert Bunny, entsteht kein Eintrag. Die Nummer zählt über alle Versionen
+ * inklusive Papierkorb, damit sie nie doppelt vergeben wird.
+ * Rückgabe: [version_id, number, upload].
+ */
+function create_version(array $video, string $filename): array {
+    $number = (int)(db_one(
+        'SELECT COALESCE(MAX(number), 0) AS n FROM versions WHERE video_id = :v',
+        [':v' => (int)$video['id']]
+    )['n']) + 1;
     try {
-        $guid = bunny_create_video($title);
+        $guid = bunny_create_video($video['title'] . ' v' . $number);
+    } catch (BunnyError $e) {
+        json_fail(502, $e->getMessage());
+    }
+    db_run(
+        'INSERT INTO versions (video_id, number, bunny_guid, video_status, original_ext, created_at)
+         VALUES (:v, :n, :guid, \'uploading\', :ext, :created)',
+        [
+            ':v'       => (int)$video['id'],
+            ':n'       => $number,
+            ':guid'    => $guid,
+            ':ext'     => original_extension($filename),
+            ':created' => now_iso(),
+        ]
+    );
+    return [db()->lastInsertRowID(), $number, bunny_upload_signature($guid)];
+}
+
+/**
+ * POST /admin/videos
+ *
+ * Mit project_id gehört das Video ins Projekt, Download und Passwort kommen
+ * dann vom Projekt und werden hier ignoriert. Ohne project_id ist es ein
+ * Einzelnes Video mit eigenem Link. Der Browser lädt danach mit der Signatur
+ * direkt zu Bunny hoch, die Datei läuft nie über diesen Server.
+ */
+function handle_create_video(array $body): never {
+    $title = parse_title($body['title'] ?? '');
+    $projectId = $body['project_id'] ?? null;
+    $download = 'off';
+    $hash = null;
+    $noDownload = 0;
+
+    if ($projectId !== null) {
+        if (!is_int($projectId) && !(is_string($projectId) && ctype_digit($projectId))) {
+            json_fail(422, 'Ungültiges Projekt.');
+        }
+        $project = find_project((int)$projectId);
+        if (!$project || $project['trashed_at'] !== null) {
+            json_fail(422, 'Das Projekt gibt es nicht oder es liegt im Papierkorb.');
+        }
+        $projectId = (int)$project['id'];
+        $noDownload = !empty($body['no_download']) ? 1 : 0;
+    } else {
+        $download = parse_download_mode($body['download'] ?? 'off');
+        if ($download === null) {
+            json_fail(422, 'Ungültige Download-Option.');
+        }
+        $password = (string)($body['password'] ?? '');
+        if (mb_strlen($password) > 200) {
+            json_fail(422, 'Passwort zu lang (max. 200 Zeichen).');
+        }
+        $hash = $password === '' ? null : password_hash($password, PASSWORD_DEFAULT);
+    }
+
+    // Erst das Video bei Bunny. Scheitert Bunny, soll kein Eintrag entstehen.
+    $slug = new_slug('videos');
+    $number = 1;
+    try {
+        $guid = bunny_create_video($title . ' v' . $number);
     } catch (BunnyError $e) {
         json_fail(502, $e->getMessage());
     }
 
-    // Kollision ist bei 16 Zeichen aus 31 Zeichen (~79 Bit) praktisch
-    // ausgeschlossen, aber UNIQUE würde sonst eine 500 werfen statt einer
-    // brauchbaren Meldung.
-    do {
-        $slug = random_slug();
-    } while (db_one('SELECT 1 FROM projects WHERE slug = :s', [':s' => $slug]) !== null);
+    $now = now_iso();
+    db()->exec('BEGIN IMMEDIATE');
+    try {
+        db_run(
+            'INSERT INTO videos (slug, title, project_id, download, no_download, password_hash, created_at)
+             VALUES (:slug, :title, :pid, :dl, :nd, :pw, :created)',
+            [':slug' => $slug, ':title' => $title, ':pid' => $projectId, ':dl' => $download,
+             ':nd' => $noDownload, ':pw' => $hash, ':created' => $now]
+        );
+        $videoId = db()->lastInsertRowID();
+        db_run(
+            'INSERT INTO versions (video_id, number, bunny_guid, video_status, original_ext, created_at)
+             VALUES (:v, :n, :guid, \'uploading\', :ext, :created)',
+            [':v' => $videoId, ':n' => $number, ':guid' => $guid,
+             ':ext' => original_extension((string)($body['filename'] ?? '')), ':created' => $now]
+        );
+        $versionId = db()->lastInsertRowID();
+        db()->exec('COMMIT');
+    } catch (Throwable $err) {
+        db()->exec('ROLLBACK');
+        throw $err;
+    }
 
-    db_run(
-        'INSERT INTO projects (slug, title, bunny_guid, video_status, download, password_hash, original_ext, created_at)
-         VALUES (:slug, :title, :guid, \'uploading\', :dl, :pw, :ext, :created)',
-        [
-            ':slug'    => $slug,
-            ':title'   => $title,
-            ':guid'    => $guid,
-            ':dl'      => $download,
-            ':pw'      => $password === '' ? null : password_hash($password, PASSWORD_DEFAULT),
-            ':ext'     => $ext,
-            ':created' => now_iso(),
-        ]
-    );
-
+    $url = $projectId === null
+        ? share_base() . '/r/' . $slug
+        : share_base() . '/p/' . $project['slug'] . '/' . $slug;
     json_out([
-        'ok'     => true,
-        'id'     => db()->lastInsertRowID(),
-        'slug'   => $slug,
-        'url'    => rtrim((string)config()['PUBLIC_BASE_URL'], '/') . '/r/' . $slug,
-        'upload' => bunny_upload_signature($guid),
+        'ok'         => true,
+        'id'         => $videoId,
+        'slug'       => $slug,
+        'url'        => $url,
+        'version_id' => $versionId,
+        'upload'     => bunny_upload_signature($guid),
     ], 201);
 }
 
-/** GET /admin/projects/<id>/upload-signature, für „Upload fortsetzen". */
-function handle_upload_signature(int $id): never {
-    $p = find_project_by_id($id);
-    if ($p['video_status'] !== 'uploading') {
-        json_fail(409, 'Das Video ist schon hochgeladen.');
+/** GET /admin/videos/<id> */
+function handle_get_video(int $id): never {
+    $video = admin_video($id);
+    $project = $video['project_id'] === null ? null : find_project((int)$video['project_id']);
+    $versions = [];
+    foreach (video_versions($id) as $ver) {
+        $ver = backfill_fps(refresh_version_status($ver));
+        $versions[] = [
+            'id'            => (int)$ver['id'],
+            'number'        => (int)$ver['number'],
+            'video_status'  => $ver['video_status'],
+            'fps'           => $ver['fps'] === null ? null : (float)$ver['fps'],
+            'created_at'    => $ver['created_at'],
+            'comment_count' => comment_count((int)$ver['id']),
+            'view_count'    => (int)$ver['view_count'],
+        ];
     }
-    json_out(['upload' => bunny_upload_signature($p['bunny_guid'])]);
+    json_out(['video' => video_card($video, $project), 'versions' => $versions]);
 }
 
-/** POST /admin/projects/<id>/uploaded. Mehrfach aufrufbar. */
-function handle_mark_uploaded(int $id): never {
-    find_project_by_id($id);
+/**
+ * POST /admin/videos/<id>
+ *
+ * Im Projekt gelten Download und Passwort des Projekts, hier ändern sich nur
+ * Titel und der Schalter „kein Download". Ein Einzelnes Video hat beides selbst.
+ */
+function handle_update_video(int $id, array $body): never {
+    $v = admin_video($id);
+    $title = parse_title($body['title'] ?? '');
+
+    if ($v['project_id'] !== null) {
+        db_run(
+            'UPDATE videos SET title = :title, no_download = :nd WHERE id = :id',
+            [':title' => $title, ':nd' => !empty($body['no_download']) ? 1 : 0, ':id' => $id]
+        );
+        json_out(['ok' => true]);
+    }
+
+    $download = parse_download_mode($body['download'] ?? null);
+    if ($download === null) {
+        json_fail(422, 'Ungültige Download-Option.');
+    }
+    [$hash, $bump] = parse_password_action($body, $v['password_hash']);
     db_run(
-        'UPDATE projects SET video_status = \'encoding\' WHERE id = :id AND video_status = \'uploading\'',
+        'UPDATE videos
+            SET title = :title, download = :dl, no_download = 0, password_hash = :pw,
+                password_version = password_version + :bump
+          WHERE id = :id',
+        [':title' => $title, ':dl' => $download, ':pw' => $hash, ':bump' => $bump, ':id' => $id]
+    );
+    json_out(['ok' => true]);
+}
+
+/** POST /admin/videos/<id>/versions */
+function handle_create_version(int $videoId, array $body): never {
+    $video = admin_video($videoId);
+    [$versionId, $number, $upload] = create_version($video, (string)($body['filename'] ?? ''));
+    json_out(['ok' => true, 'version_id' => $versionId, 'number' => $number, 'upload' => $upload], 201);
+}
+
+/**
+ * POST /admin/videos/move
+ *
+ * Ins Projekt: das Video übernimmt dessen Einstellungen, sein eigenes
+ * Passwort entfällt. Aus dem Projekt heraus behält es den bisher wirksamen
+ * Download, der Schalter „kein Download" wird dabei fest eingerechnet. Jede
+ * Bewegung erhöht password_version, damit alte Freigaben enden.
+ */
+function handle_move_videos(array $body): never {
+    $ids = $body['ids'] ?? null;
+    if (!is_array($ids) || $ids === []) {
+        json_fail(422, 'Bitte mindestens ein Video auswählen.');
+    }
+    $target = $body['project_id'] ?? null;
+    if ($target !== null) {
+        $project = is_int($target) ? find_project($target) : null;
+        if (!$project || $project['trashed_at'] !== null) {
+            json_fail(422, 'Das Projekt gibt es nicht oder es liegt im Papierkorb.');
+        }
+    }
+
+    $moved = 0;
+    db()->exec('BEGIN IMMEDIATE');
+    try {
+        foreach ($ids as $id) {
+            $v = is_int($id) ? find_video($id) : null;
+            if (!$v || video_is_trashed($v)) {
+                continue;
+            }
+            if ($target !== null) {
+                db_run(
+                    'UPDATE videos SET project_id = :p, password_hash = NULL, password_version = password_version + 1
+                      WHERE id = :id',
+                    [':p' => $target, ':id' => (int)$v['id']]
+                );
+            } else {
+                $old = $v['project_id'] === null ? null : find_project((int)$v['project_id']);
+                db_run(
+                    'UPDATE videos
+                        SET project_id = NULL, download = :dl, no_download = 0, password_hash = NULL,
+                            password_version = password_version + 1
+                      WHERE id = :id',
+                    [':dl' => effective_download($v, $old), ':id' => (int)$v['id']]
+                );
+            }
+            $moved++;
+        }
+        db()->exec('COMMIT');
+    } catch (Throwable $err) {
+        db()->exec('ROLLBACK');
+        throw $err;
+    }
+    json_out(['ok' => true, 'moved' => $moved]);
+}
+
+/** GET /admin/versions/<id>/upload-signature, für „Upload fortsetzen". */
+function handle_upload_signature(int $id): never {
+    $ver = admin_version($id);
+    if ($ver['video_status'] !== 'uploading') {
+        json_fail(409, 'Das Video ist schon hochgeladen.');
+    }
+    json_out(['upload' => bunny_upload_signature($ver['bunny_guid'])]);
+}
+
+/** POST /admin/versions/<id>/uploaded. Mehrfach aufrufbar. */
+function handle_mark_uploaded(int $id): never {
+    admin_version($id);
+    db_run(
+        'UPDATE versions SET video_status = \'encoding\' WHERE id = :id AND video_status = \'uploading\'',
         [':id' => $id]
     );
     json_out(['ok' => true]);
 }
 
 /**
- * POST /admin/projects/<id>
+ * POST /admin/versions/<id>
  *
- * Nimmt alle Einstellungen auf einmal. Jede Änderung am Passwort erhöht
- * password_version. Damit enden alle Freigaben, auch die von Kunden, die das
- * alte Passwort kennen. Die Framerate ist nur änderbar, solange Bunny keine
- * geliefert hat: ein falscher Wert von Hand würde jede EDL verschieben.
+ * Trägt nur die Framerate nach, solange Bunny keine geliefert hat: ein
+ * falscher Wert von Hand würde jede EDL verschieben.
  */
-function handle_update_project(int $id, array $body): never {
-    $p = find_project_by_id($id);
-
-    $title = trim((string)($body['title'] ?? ''));
-    if ($title === '' || mb_strlen($title) > 200) {
-        json_fail(422, 'Bitte einen Titel angeben (max. 200 Zeichen).');
+function handle_update_version(int $id, array $body): never {
+    $ver = admin_version($id);
+    if ($ver['fps'] !== null) {
+        json_fail(422, 'Die Framerate kommt von Bunny und ist nicht änderbar.');
     }
-    $download = parse_download_mode($body['download'] ?? null);
-    if ($download === null) {
-        json_fail(422, 'Ungültige Download-Option.');
+    $fps = $body['fps'] ?? null;
+    if (!is_numeric($fps) || (float)$fps < 1 || (float)$fps > 120) {
+        json_fail(422, 'Framerate zwischen 1 und 120 angeben, z. B. 25 oder 23.976.');
     }
-    // Der Admin schickt keinen Start-TC mehr (Default 01:00:00:00, Max passt
-    // im Zweifel die Resolve-Timeline an). Fehlt das Feld, bleibt der Wert.
-    $startTc = array_key_exists('start_tc', $body) ? trim((string)$body['start_tc']) : $p['start_tc'];
-    if (!valid_timecode_format($startTc)) {
-        json_fail(422, 'Start-Timecode im Format HH:MM:SS:FF angeben, z. B. 01:00:00:00.');
-    }
-
-    $fps = $p['fps'] === null ? null : (float)$p['fps'];
-    $fpsInput = $body['fps'] ?? null;
-    if ($fpsInput !== null && $fpsInput !== '') {
-        if ($p['fps'] !== null) {
-            json_fail(422, 'Die Framerate kommt von Bunny und ist nicht änderbar.');
-        }
-        if (!is_numeric($fpsInput) || (float)$fpsInput < 1 || (float)$fpsInput > 120) {
-            json_fail(422, 'Framerate zwischen 1 und 120 angeben, z. B. 25 oder 23.976.');
-        }
-        $fps = (float)$fpsInput;
-    }
-    if ($fps !== null && tc_to_frames($startTc, tc_base($fps)) === null) {
+    if (tc_to_frames($ver['start_tc'], tc_base((float)$fps)) === null) {
         json_fail(422, 'Die Frames im Start-Timecode passen nicht zur Framerate.');
     }
-
-    $hash = $p['password_hash'];
-    $bump = 0;
-    switch ((string)($body['password_action'] ?? '')) {
-        case 'keep':
-            break;
-        case 'set':
-            $password = (string)($body['password'] ?? '');
-            if ($password === '' || mb_strlen($password) > 200) {
-                json_fail(422, 'Bitte ein neues Passwort angeben (max. 200 Zeichen).');
-            }
-            $hash = password_hash($password, PASSWORD_DEFAULT);
-            $bump = 1;
-            break;
-        case 'remove':
-            $hash = null;
-            $bump = 1;
-            break;
-        default:
-            json_fail(422, 'Ungültige Passwort-Aktion.');
-    }
-
-    db_run(
-        'UPDATE projects
-            SET title = :title, download = :dl, start_tc = :tc, fps = :fps,
-                password_hash = :pw, password_version = password_version + :bump
-          WHERE id = :id',
-        [
-            ':title' => $title,
-            ':dl'    => $download,
-            ':tc'    => $startTc,
-            ':fps'   => $fps,
-            ':pw'    => $hash,
-            ':bump'  => $bump,
-            ':id'    => $id,
-        ]
-    );
+    db_run('UPDATE versions SET fps = :f WHERE id = :id', [':f' => (float)$fps, ':id' => $id]);
     json_out(['ok' => true]);
 }
 
 /**
- * GET /admin/projects/<id>/edl
+ * GET /admin/versions/<id>/edl
  *
- * Kommentare als Resolve-Marker. Der Admin zeigt den Knopf erst, wenn die
- * Framerate bekannt ist. Die 409 fängt nur direkte Aufrufe ab.
+ * Kommentare der Version als Resolve-Marker. Der Admin zeigt den Knopf erst,
+ * wenn die Framerate bekannt ist. Die 409 fängt nur direkte Aufrufe ab.
  */
 function handle_export_edl(int $id): never {
-    $p = find_project_by_id($id);
-    if ($p['fps'] === null) {
-        json_fail(409, 'Die Framerate fehlt. Bitte im Bearbeiten-Formular eintragen.');
+    $ver = admin_version($id);
+    $video = find_video((int)$ver['video_id']);
+    if ($ver['fps'] === null) {
+        json_fail(409, 'Die Framerate fehlt. Bitte in der Versionsliste eintragen.');
     }
-    $edl = build_edl($p['title'], (float)$p['fps'], $p['start_tc'], project_comments((int)$p['id']));
+    $name = $video['title'] . ' v' . $ver['number'];
+    $edl = build_edl($name, (float)$ver['fps'], $ver['start_tc'], version_comments($id));
     if ($edl === null) {
         json_fail(409, 'Der Start-Timecode passt nicht zur Framerate.');
     }
     header('Content-Type: text/plain; charset=utf-8');
-    header('Content-Disposition: attachment; filename="' . download_filename($p['title'], '.edl') . '"');
+    header('Content-Disposition: attachment; filename="' . download_filename($name, '.edl') . '"');
     echo $edl;
     exit;
-}
-
-/**
- * POST /admin/projects/<id>/delete
- *
- * Erst bei Bunny löschen, dann hier. Andersherum bliebe bei einem Fehler ein
- * Video bei Bunny liegen, das niemand mehr sieht und das trotzdem Speicher kostet.
- */
-function handle_delete_project(int $id): never {
-    $p = find_project_by_id($id);
-    try {
-        bunny_delete_video($p['bunny_guid']);
-    } catch (BunnyError $e) {
-        json_fail(502, 'Video bei Bunny nicht gelöscht, das Review bleibt bestehen. ' . $e->getMessage());
-    }
-    db_run('DELETE FROM projects WHERE id = :id', [':id' => $id]);
-    json_out(['ok' => true]);
 }
 
 /** POST /admin/comments/<id>/delete */

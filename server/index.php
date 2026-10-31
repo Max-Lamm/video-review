@@ -73,9 +73,9 @@ if ($path === '/admin/logout' && $method === 'POST') {
     handle_logout();
 }
 
-if ($path === '/admin/projects' && $method === 'GET') {
+if ($path === '/admin/library' && $method === 'GET') {
     require_admin();
-    handle_list_projects();
+    handle_library();
 }
 
 if ($path === '/admin/projects' && $method === 'POST') {
@@ -84,32 +84,68 @@ if ($path === '/admin/projects' && $method === 'POST') {
     handle_create_project(read_json_body());
 }
 
-if (preg_match('#^/admin/projects/(\d+)/upload-signature$#', $path, $m) && $method === 'GET') {
+if (preg_match('#^/admin/projects/(\d+)$#', $path, $m)) {
+    if ($method === 'GET') {
+        require_admin();
+        handle_get_project((int)$m[1]);
+    }
+    if ($method === 'POST') {
+        require_admin();
+        require_csrf();
+        handle_update_project((int)$m[1], read_json_body());
+    }
+}
+
+if ($path === '/admin/videos' && $method === 'POST') {
+    require_admin();
+    require_csrf();
+    handle_create_video(read_json_body());
+}
+
+if ($path === '/admin/videos/move' && $method === 'POST') {
+    require_admin();
+    require_csrf();
+    handle_move_videos(read_json_body());
+}
+
+if (preg_match('#^/admin/videos/(\d+)$#', $path, $m)) {
+    if ($method === 'GET') {
+        require_admin();
+        handle_get_video((int)$m[1]);
+    }
+    if ($method === 'POST') {
+        require_admin();
+        require_csrf();
+        handle_update_video((int)$m[1], read_json_body());
+    }
+}
+
+if (preg_match('#^/admin/videos/(\d+)/versions$#', $path, $m) && $method === 'POST') {
+    require_admin();
+    require_csrf();
+    handle_create_version((int)$m[1], read_json_body());
+}
+
+if (preg_match('#^/admin/versions/(\d+)/upload-signature$#', $path, $m) && $method === 'GET') {
     require_admin();
     handle_upload_signature((int)$m[1]);
 }
 
-if (preg_match('#^/admin/projects/(\d+)/edl$#', $path, $m) && $method === 'GET') {
+if (preg_match('#^/admin/versions/(\d+)/edl$#', $path, $m) && $method === 'GET') {
     require_admin();
     handle_export_edl((int)$m[1]);
 }
 
-if (preg_match('#^/admin/projects/(\d+)/uploaded$#', $path, $m) && $method === 'POST') {
+if (preg_match('#^/admin/versions/(\d+)/uploaded$#', $path, $m) && $method === 'POST') {
     require_admin();
     require_csrf();
     handle_mark_uploaded((int)$m[1]);
 }
 
-if (preg_match('#^/admin/projects/(\d+)$#', $path, $m) && $method === 'POST') {
+if (preg_match('#^/admin/versions/(\d+)$#', $path, $m) && $method === 'POST') {
     require_admin();
     require_csrf();
-    handle_update_project((int)$m[1], read_json_body());
-}
-
-if (preg_match('#^/admin/projects/(\d+)/delete$#', $path, $m) && $method === 'POST') {
-    require_admin();
-    require_csrf();
-    handle_delete_project((int)$m[1]);
+    handle_update_version((int)$m[1], read_json_body());
 }
 
 if (preg_match('#^/admin/comments/(\d+)/delete$#', $path, $m) && $method === 'POST') {
