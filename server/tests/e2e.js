@@ -158,6 +158,22 @@ test('Punkt 1: Tippen ohne Klick fokussiert das Textfeld', async ({ browser, adm
   await ctx.close();
 });
 
+test('Punkt 2: Kommentatoren-Kreise je Person gefärbt', async ({ browser, admin, csrf }) => {
+  const v = await createVideo(admin, csrf, { title: 'e2e-farben' });
+  await addComment(admin, v.slug, 'Anna', 1, 'eins');
+  await addComment(admin, v.slug, 'Ben', 2, 'zwei');
+  await addComment(admin, v.slug, 'anna ', 3, 'drei');
+  const ctx = await newContext(browser);
+  const page = await ctx.newPage();
+  await page.goto(`${base}/r/${v.slug}`);
+  await page.waitForSelector('.comment');
+  const bgs = await page.$$eval('.comment__avatar', (els) => els.map((e) => getComputedStyle(e).backgroundColor));
+  eq('drei Kreise', 3, bgs.length);
+  check('Anna und Ben verschieden', bgs[0] !== bgs[1]);
+  eq('Anna gleich, auch mit anderer Schreibweise', bgs[0], bgs[2]);
+  await ctx.close();
+});
+
 /* ---------- Start ---------- */
 
 (async () => {

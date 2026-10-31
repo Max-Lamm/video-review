@@ -63,6 +63,16 @@
     } catch (e) { return ""; }
   }
 
+  // Jede Person bekommt eine feste Farbe für ihren Kreis. Die Farbe hängt nur
+  // am Namen, so sieht jeder Kunde auf jedem Gerät dieselbe Zuordnung.
+  var AVATAR_COLORS = 8;
+  function avatarColor(name) {
+    var key = String(name || "").trim().toLowerCase();
+    var h = 0;
+    for (var i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+    return h % AVATAR_COLORS;
+  }
+
   function api(path, opts) {
     opts = opts || {};
     var headers = { "Content-Type": "application/json" };
@@ -274,7 +284,7 @@
         var expanded = !!state.expanded[c.id];
         return '<article class="comment' + (c.done ? " is-done" : "") + (c.t != null ? " is-seekable" : "") +
           '" data-id="' + c.id + '"' + (c.t != null ? ' data-t="' + Number(c.t) + '"' : '') + '>' +
-          '<div class="comment__avatar">' + initial + '</div>' +
+          '<div class="comment__avatar avatar--c' + avatarColor(c.author) + '">' + initial + '</div>' +
           '<div class="comment__main">' +
             '<div class="comment__head">' +
               (c.t != null ? '<button class="seek" data-seek="' + Number(c.t) + '">' + fmtTime(c.t) + '</button>' : '') +
