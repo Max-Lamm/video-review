@@ -8,7 +8,8 @@
  * auf der Kundenseite in neuem Tab. Die Checkbox oder Cmd/Strg-Klick wählt.
  * Auswahlschlüssel sind 'p:<id>' für Projekte und 'v:<id>' für Videos.
  */
-import { enqueueUploads, resumeUpload, initDrop, pickFiles, configureUploads } from './admin-upload.js';
+import { resumeUpload, initDrop, pickFiles, configureUploads } from './admin-upload.js';
+import { openUploadDialog, openNewVersionDialog, openProjectDialog, openVideoDialog, openMoveDialog, confirmDialog, configureDialogs } from './admin-dialogs.js';
 import { $, h, icon, iconButton, toast, api, copyText, fmtDay, fmtDateTime } from './admin-ui.js';
 
 export const state = {
@@ -19,34 +20,46 @@ export const state = {
 };
 
 /*
- * Aktionen, die spätere Teile liefern (Upload, Dialoge, Papierkorb). Bis
- * dahin zeigt jede nur einen Hinweis. Wer sie umsetzt, ersetzt hier den
- * Eintrag, die Knöpfe rufen immer handlers.<name>.
- */
-const later = () => toast('kommt in Task 9');
-export const handlers = {
-  upload: later,            // #btn-upload und der Knopf im leeren Zustand
-  newProject: later,        // #btn-new-project
-  editProject: later,       // #btn-project-edit, (project)
-  editVideo: later,         // (video)
-  newVersion: later,        // (video)
-  resumeUpload: later,      // (video), nur bei offenem Upload
-  move: later,              // (videos[])
-  trash: later,             // (items[]), items: {type: 'project'|'video', id}
-};
-
-/*
- * Upload ohne Dialog, bis Task 9 ihn liefert: Dateiwahl, dann Standardwerte
- * (Einzelnes Video: Download aus, kein Passwort. Im Projekt: erbt).
+ * Aktionen der Knöpfe. Die Dialoge liegen in admin-dialogs.js, die Knöpfe
+ * rufen immer handlers.<name>. Offen ist nur noch die Papierkorb-Seite.
  */
 const uploadTarget = () => (state.route.name === 'trash' ? null : { projectId: state.route.name === 'project' ? state.route.id : null });
-handlers.upload = () => pickFiles((files) => enqueueUploads(files, uploadTarget() || {}));
-handlers.newVersion = (video) => pickFiles((files) => enqueueUploads(files, { videoId: video.id }), { multiple: false });
-handlers.resumeUpload = (video) => {
-  if (!video.version) return;
-  pickFiles((files) => resumeUpload(video.version.id, files[0]), { multiple: false });
+
+/** In den Papierkorb nach Bestätigung. items: {type: 'project'|'video', id}. */
+async function trashItems(items) {
+  const cards = currentItems();
+  const title = (i) => cards.find((c) => c.type === i.type && c.card.id === i.id)?.card.title || '';
+  let text;
+  if (items.length > 1) text = `${plural(items.length, 'Eintrag', 'Einträge')} in den Papierkorb legen?`;
+  else if (items[0].type === 'project') text = `Das Projekt „${title(items[0])}“ mit allen Videos in den Papierkorb legen?`;
+  else text = `„${title(items[0])}“ mit allen Versionen in den Papierkorb legen?`;
+  if (!(await confirmDialog(text))) return;
+  try {
+    await api('/admin/trash', { method: 'POST', body: { items } });
+  } catch (e) {
+    toast(e.message || String(e));
+    return;
+  }
+  toast('In den Papierkorb gelegt');
+  state.selection.clear();
+  await load(true);
+}
+
+export const handlers = {
+  upload: () => openUploadDialog(uploadTarget() || { projectId: null }),
+  newProject: () => openProjectDialog(null),
+  editProject: (project) => openProjectDialog(project),
+  editVideo: (video) => openVideoDialog(video.id),
+  newVersion: (video) => openNewVersionDialog(video),
+  resumeUpload: (video) => {
+    if (!video.version) return;
+    pickFiles((files) => resumeUpload(video.version.id, files[0]), { multiple: false });
+  },
+  move: (videos) => openMoveDialog(videos),
+  trash: trashItems,
 };
 configureUploads({ reload: () => load(true) });
+configureDialogs({ state, load, navigate });
 initDrop(uploadTarget);
 
 /* ---------- Ansicht merken ---------- */
