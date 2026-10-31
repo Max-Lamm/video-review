@@ -1,333 +1,418 @@
-const BOOT = JSON.parse(document.getElementById("boot").textContent);
-const $ = (id) => document.getElementById(id);
-let shareBase = "";
-let pollTimer = null;
-let projectsById = {};
-let editId = null;
+/*
+ * Admin im Aufbau von Transfer. Ansichten über den Hash:
+ *   #/              Startseite „Reviews": Projekte und Einzelne Videos
+ *   #/projekt/<id>  Projektseite
+ *   #/papierkorb    Papierkorb
+ *
+ * Klick auf eine Kachel öffnet sie: ein Projekt auf seiner Seite, ein Video
+ * auf der Kundenseite in neuem Tab. Die Checkbox oder Cmd/Strg-Klick wählt.
+ * Auswahlschlüssel sind 'p:<id>' für Projekte und 'v:<id>' für Videos.
+ */
+import { $, h, icon, iconButton, toast, api, copyText, fmtDay, fmtDateTime } from './admin-ui.js';
 
-const STATUS_LABEL = {
-  uploading: "Upload offen",
-  encoding: "Wird verarbeitet …",
-  ready: "Bereit",
-  failed: "Fehler bei Bunny"
+export const state = {
+  route: { name: 'home', id: null },
+  layout: readLayout(),
+  selection: new Set(),
+  data: null,
 };
 
-function esc(s) {
-  return String(s == null ? "" : s)
-    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+/*
+ * Aktionen, die spätere Teile liefern (Upload, Dialoge, Papierkorb). Bis
+ * dahin zeigt jede nur einen Hinweis. Wer sie umsetzt, ersetzt hier den
+ * Eintrag, die Knöpfe rufen immer handlers.<name>.
+ */
+const later = () => toast('kommt in Task 9');
+export const handlers = {
+  upload: later,            // #btn-upload und der Knopf im leeren Zustand
+  newProject: later,        // #btn-new-project
+  editProject: later,       // #btn-project-edit, (project)
+  editVideo: later,         // (video)
+  newVersion: later,        // (video)
+  resumeUpload: later,      // (video), nur bei offenem Upload
+  move: later,              // (videos[])
+  trash: later,             // (items[]), items: {type: 'project'|'video', id}
+};
+
+/* ---------- Ansicht merken ---------- */
+
+function readLayout() {
+  try { return localStorage.getItem('review-layout') === 'grid' ? 'grid' : 'list'; } catch { return 'list'; }
+}
+function setLayout(layout) {
+  state.layout = layout;
+  try { localStorage.setItem('review-layout', layout); } catch { /* nur Komfort */ }
+  render();
 }
 
-function fmtDate(iso) {
+/* ---------- Routen und Laden ---------- */
+
+function parseHash() {
+  const hash = location.hash.replace(/^#/, '') || '/';
+  if (hash === '/papierkorb') return { name: 'trash', id: null };
+  const m = hash.match(/^\/projekt\/(\d+)$/);
+  return m ? { name: 'project', id: Number(m[1]) } : { name: 'home', id: null };
+}
+
+export function navigate(hash) {
+  if (location.hash === hash || (hash === '#/' && !location.hash)) load(true);
+  else location.hash = hash;
+}
+
+// Kommt eine ältere Antwort nach einer neueren an, darf sie den Stand nicht überschreiben.
+let loadSeq = 0;
+let pollTimer = 0;
+
+/** Lädt die aktuelle Ansicht neu. keepSelection behält die Auswahl, solange die Einträge noch da sind. */
+export async function load(keepSelection = false) {
+  const seq = ++loadSeq;
+  clearTimeout(pollTimer);
+  const route = parseHash();
+  const changed = route.name !== state.route.name || route.id !== state.route.id;
+  state.route = route;
+  if (changed || !keepSelection) state.selection.clear();
+  if (changed) { state.data = null; render(); }
   try {
-    const d = new Date(iso);
-    return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
-  } catch (e) { return ""; }
+    let data = null;
+    if (route.name === 'home') data = await api('/admin/library');
+    else if (route.name === 'project') data = await api(`/admin/projects/${route.id}`);
+    if (seq !== loadSeq) return;
+    state.data = data;
+  } catch (e) {
+    if (seq !== loadSeq) return;
+    if (route.name === 'project' && e.status === 404) { location.replace('#/'); return; }
+    toast(e.message || String(e));
+  }
+  const keys = new Set(currentItems().map((i) => i.key));
+  for (const k of [...state.selection]) if (!keys.has(k)) state.selection.delete(k);
+  render();
+  // Solange Bunny noch verarbeitet, alle 5 Sekunden neu laden.
+  if (currentItems().some((i) => i.type === 'video' && i.card.version?.video_status === 'encoding')) {
+    pollTimer = setTimeout(() => load(true), 5000);
+  }
 }
 
-function fmtDateTime(iso) {
-  try {
-    return new Date(iso).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-  } catch (e) { return ""; }
+/** Alle Einträge der aktuellen Ansicht: {key, type, card}. */
+function currentItems() {
+  const d = state.data;
+  if (!d) return [];
+  const vids = (d.videos || []).map((c) => ({ key: `v:${c.id}`, type: 'video', card: c }));
+  if (state.route.name === 'home') return [...(d.projects || []).map((c) => ({ key: `p:${c.id}`, type: 'project', card: c })), ...vids];
+  if (state.route.name === 'project') return vids;
+  return [];
+}
+const selectedItems = () => currentItems().filter((i) => state.selection.has(i.key));
+
+/* ---------- Links ---------- */
+
+const shareBase = () => state.data?.share_base || location.origin;
+const viewPath = (item) => (item.type === 'project' ? `/p/${item.card.slug}` : `/r/${item.card.slug}`);
+
+function openView(item) {
+  window.open(shareBase() + viewPath(item), '_blank', 'noopener');
+}
+async function copyLink(item) {
+  const url = shareBase() + viewPath(item);
+  toast(await copyText(url) ? 'Link kopiert' : url);
 }
 
-function formatBytes(n) {
-  if (n >= 1073741824) return (n / 1073741824).toFixed(2) + " GB";
-  if (n >= 1048576) return (n / 1048576).toFixed(1) + " MB";
-  return Math.round(n / 1024) + " KB";
-}
-
-function api(path, opts) {
-  opts = opts || {};
-  return fetch(path, {
-    method: opts.method || "GET",
-    headers: { "Content-Type": "application/json", "X-CSRF-Token": BOOT.csrf },
-    credentials: "same-origin",
-    body: opts.body ? JSON.stringify(opts.body) : undefined
-  }).then(function (r) {
-    if (r.status === 401) {
-      window.location.href = "/admin";
-      throw new Error("Sitzung abgelaufen");
-    }
-    if (r.status === 204) return null;
-    return r.json().catch(function () { return {}; }).then(function (data) {
-      if (!r.ok) throw new Error(data.error || ("Fehler " + r.status));
-      return data;
-    });
-  });
-}
-
-/* ---------- Upload zu Bunny (TUS) ---------- */
-
-let activeCancel = null;
-
-function showUploadUi() {
-  $("upload-progress").hidden = false;
-  $("upload-fill").style.width = "0%";
-  $("upload-status").textContent = "Verbinde …";
-}
-
-function resetUploadUi() {
-  $("upload-progress").hidden = true;
-  $("upload-fill").style.width = "0%";
-  $("upload-status").textContent = "";
-  activeCancel = null;
-}
-
-function updateUploadUi(done, total) {
-  const pct = total ? Math.round((done / total) * 100) : 0;
-  $("upload-fill").style.width = pct + "%";
-  $("upload-status").textContent = pct + " % · " + formatBytes(done) + " von " + formatBytes(total);
-}
-
-$("upload-cancel").addEventListener("click", function () {
-  if (activeCancel) activeCancel();
-});
+/* ---------- Aktionen ---------- */
 
 /**
- * Lädt die Datei per TUS zu Bunny. Der Fingerprint enthält die Video-ID:
- * Ohne sie würde dieselbe Datei in einem zweiten Review den Upload des
- * ersten fortsetzen und im falschen Video landen.
+ * Aktionen für eine Auswahl. Dieselbe Liste speist die Auswahlleiste und
+ * die Symbole an der Zeile. Mehrere Einträge: Verschieben nur, wenn alle
+ * Videos sind, In den Papierkorb immer.
  */
-function tusUpload(file, sig) {
-  return new Promise(function (resolve, reject) {
-    const upload = new window.tus.Upload(file, {
-      endpoint: sig.endpoint,
-      retryDelays: [0, 3000, 5000, 10000, 20000, 60000],
-      headers: {
-        AuthorizationSignature: sig.signature,
-        AuthorizationExpire: String(sig.expire),
-        LibraryId: String(sig.library_id),
-        VideoId: sig.guid
-      },
-      metadata: { filetype: file.type || "video/mp4", title: file.name },
-      fingerprint: function (f) {
-        return Promise.resolve(["bunny", sig.guid, f.name, f.size, f.lastModified].join("-"));
-      },
-      removeFingerprintOnSuccess: true,
-      onProgress: updateUploadUi,
-      onError: reject,
-      onSuccess: resolve
-    });
-    activeCancel = function () {
-      upload.abort();
-      const err = new Error("Upload abgebrochen");
-      err.name = "AbortError";
-      reject(err);
-    };
-    upload.findPreviousUploads().then(function (previous) {
-      if (previous.length) upload.resumeFromPreviousUpload(previous[0]);
-      upload.start();
-    });
-  });
-}
-
-/** Upload ausführen und dem Server das Ende melden. */
-async function uploadToProject(file, projectId, sig) {
-  showUploadUi();
-  try {
-    await tusUpload(file, sig);
-    await api("/admin/projects/" + projectId + "/uploaded", { method: "POST" });
-  } finally {
-    resetUploadUi();
+function actionsFor(items) {
+  if (!items.length) return [];
+  const toTrash = { key: 'trash', label: 'In den Papierkorb', danger: true,
+    fn: () => handlers.trash(items.map((i) => ({ type: i.type, id: i.card.id }))) };
+  if (items.length > 1) {
+    return [
+      items.every((i) => i.type === 'video') && { key: 'move', label: 'Verschieben', fn: () => handlers.move(items.map((i) => i.card)) },
+      toTrash,
+    ].filter(Boolean);
   }
-}
-
-/* ---------- Projektliste ---------- */
-
-function rowActions(p) {
-  let html = "";
-  if (p.video_status === "ready") {
-    html += '<button class="btn btn--quiet" data-copy="' + esc(p.slug) + '">Link kopieren</button>' +
-            '<button class="btn btn--quiet" data-open="' + esc(p.slug) + '">Ansehen</button>';
+  const item = items[0];
+  const c = item.card;
+  const common = [
+    { key: 'link', label: 'Link kopieren', fn: () => copyLink(item) },
+    { key: 'eye', label: 'Ansehen', fn: () => openView(item) },
+  ];
+  if (item.type === 'project') {
+    return [...common, { key: 'edit', label: 'Bearbeiten', fn: () => handlers.editProject(c) }, toTrash];
   }
-  if (p.video_status === "uploading") {
-    html += '<label class="btn btn--quiet">Upload fortsetzen' +
-            '<input type="file" hidden data-resume="' + p.id + '"></label>';
+  const ver = c.version;
+  return [
+    ...common,
+    { key: 'edit', label: 'Bearbeiten', fn: () => handlers.editVideo(c) },
+    { key: 'version', label: 'Neue Version hochladen', fn: () => handlers.newVersion(c) },
+    ver?.video_status === 'uploading' && { key: 'upload', label: 'Upload fortsetzen', fn: () => handlers.resumeUpload(c) },
+    ver?.fps && { key: 'edl', icon: 'download', label: 'EDL herunterladen', fn: () => { location.href = `/admin/versions/${ver.id}/edl`; } },
+    { key: 'move', label: 'Verschieben', fn: () => handlers.move([c]) },
+    toTrash,
+  ].filter(Boolean);
+}
+
+/** Symbole am Zeilenende. Schmal, ohne Maus und auf Kacheln bleibt nur „mehr“, das den Eintrag wählt. */
+function rowActions(item) {
+  const more = h('button', {
+    class: 'ibtn ibtn--more', type: 'button', 'aria-label': 'Aktionen', dataset: { tip: 'Aktionen' },
+    onclick: (ev) => { ev.stopPropagation(); state.selection = new Set([item.key]); syncSelection(); },
+  }, icon('more'));
+  return h('span', { class: 'c-actions' }, ...actionsFor([item]).map((a) => iconButton(a)), more);
+}
+
+/* ---------- Darstellung ---------- */
+
+const STATUS = { uploading: 'Upload offen', encoding: 'wird verarbeitet …', failed: 'Fehler' };
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+function badge(n) {
+  return n > 0 ? h('span', { class: 'badge badge--solid', title: plural(n, 'offener Kommentar', 'offene Kommentare') }, String(n)) : null;
+}
+
+/** Vorschaubild. Lädt es nicht, bleibt das Symbol stehen. */
+function thumbImg(src) {
+  return h('img', { src, alt: '', loading: 'lazy', draggable: 'false',
+    onerror: (ev) => {
+      const img = ev.currentTarget;
+      const cell = img.parentElement;
+      img.remove();
+      // Im Projektraster fällt nur das Bild weg. Ohne Bild bleibt ein Symbol.
+      if (cell && !cell.querySelector('img')) {
+        const quad = cell.classList.contains('c-thumb--quad');
+        cell.className = 'c-thumb';
+        cell.append(icon(quad ? 'folder' : 'video'));
+      }
+    } });
+}
+
+function videoThumb(c) {
+  const cell = h('span', { class: 'c-thumb' });
+  const status = c.version ? c.version.video_status : null;
+  if (status === 'ready' && c.thumb) cell.append(thumbImg(c.thumb));
+  else if (status && STATUS[status]) cell.append(h('span', { class: `c-thumb__status${status === 'failed' ? ' is-error' : ''}` }, STATUS[status]));
+  else cell.append(icon('video'));
+  return cell;
+}
+
+function projectThumb(c) {
+  const n = c.thumbs.length;
+  if (!n) return h('span', { class: 'c-thumb' }, icon('folder'));
+  return h('span', { class: `c-thumb c-thumb--quad c-thumb--q${n}` }, ...c.thumbs.map(thumbImg));
+}
+
+/** Datum der aktuellen Version, bei offenem Upload oder Verarbeitung der Status. */
+function videoState(c) {
+  const status = c.version ? c.version.video_status : null;
+  if (!c.version) return h('span', {}, 'Keine Version');
+  if (STATUS[status]) return h('span', { class: status === 'failed' ? 'is-status is-error' : 'is-status' }, STATUS[status]);
+  return h('span', {}, fmtDay(c.version.created_at));
+}
+
+function verTag(c) {
+  return c.version && c.version.number > 1 ? h('span', { class: 'c-ver' }, `v${c.version.number}`) : null;
+}
+
+function check(item, label) {
+  return h('span', { class: 'c-check' }, h('input', { type: 'checkbox', checked: state.selection.has(item.key), 'aria-label': `${label} auswählen` }));
+}
+
+function videoRow(item) {
+  const c = item.card;
+  return h('div', { class: rowClass(item, 'row--vid'), dataset: { key: item.key } },
+    videoThumb(c),
+    check(item, c.title),
+    h('span', { class: 'c-name' }, h('span', { class: 'c-label' },
+      h('span', { class: 'name' }, c.title, verTag(c)),
+      h('span', { class: 'c-sub' }, videoState(c), badge(c.open_count)))),
+    h('span', { class: 'c-date' }, videoState(c)),
+    h('span', { class: 'c-open' }, badge(c.open_count)),
+    h('span', { class: 'c-views' }, String(c.view_count)),
+    h('span', { class: 'c-last' }, c.last_viewed_at ? fmtDateTime(c.last_viewed_at) : '–'),
+    rowActions(item));
+}
+
+function projectRow(item) {
+  const c = item.card;
+  const sub = `${plural(c.video_count, 'Video', 'Videos')} · ${c.open_count} offen`;
+  return h('div', { class: rowClass(item, 'row--proj row--folder'), dataset: { key: item.key } },
+    projectThumb(c),
+    check(item, c.title),
+    h('span', { class: 'c-name' }, icon('folder'), h('span', { class: 'c-label' },
+      h('span', { class: 'name name--folder' }, c.title),
+      h('span', { class: 'c-sub' }, sub))),
+    h('span', { class: 'c-count' }, plural(c.video_count, 'Video', 'Videos')),
+    h('span', { class: 'c-open' }, badge(c.open_count)),
+    h('span', { class: 'c-date' }, fmtDay(c.updated_at)),
+    rowActions(item));
+}
+
+function rowClass(item, extra) {
+  return ['row', extra, state.selection.has(item.key) && 'is-selected'].filter(Boolean).join(' ');
+}
+
+/** Ein Abschnitt mit eigener Liste, damit die Überschrift nicht ins Kachelraster fällt. */
+function section(name, label, items, type) {
+  const isVid = type === 'video';
+  const head = h('div', { class: `row row--head ${isVid ? 'row--vid' : 'row--proj'}` },
+    h('span', { class: 'c-check' }, h('input', { type: 'checkbox', 'aria-label': 'Alle auswählen', dataset: { all: name },
+      checked: items.length > 0 && items.every((i) => state.selection.has(i.key)) })),
+    h('span', {}, 'Titel'),
+    ...(isVid
+      ? [h('span', { class: 'c-date' }, 'Datum'), h('span', { class: 'c-open' }, 'Offen'), h('span', { class: 'c-views' }, 'Aufrufe'), h('span', { class: 'c-last' }, 'Letzter Aufruf')]
+      : [h('span', { class: 'c-count' }, 'Videos'), h('span', { class: 'c-open' }, 'Offen'), h('span', { class: 'c-date' }, 'Geändert')]),
+    h('span', { class: 'c-actions' }));
+  const list = h('div', { class: `list${state.layout === 'grid' ? ' is-grid' : ''}`, dataset: { section: name } },
+    head, ...items.map(isVid ? videoRow : projectRow));
+  return h('section', { class: 'lib' }, label ? h('h2', { class: 'section-label' }, label) : null, list);
+}
+
+function emptyState(title, text) {
+  return h('div', { class: 'empty' },
+    h('h1', { class: 'page-title' }, title),
+    text ? h('p', {}, text) : null,
+    h('p', {}, h('button', { class: 'btn', type: 'button', id: 'btn-empty-upload', onclick: () => handlers.upload() }, 'Video hochladen')));
+}
+
+function renderList() {
+  const list = $('list');
+  const { name } = state.route;
+  if (name === 'trash') { list.replaceChildren(h('p', { class: 'hint' }, 'Der Papierkorb kommt in Task 10.')); return; }
+  if (!state.data) { list.replaceChildren(h('p', { class: 'hint' }, 'Lade …')); return; }
+  const items = currentItems();
+  const projects = items.filter((i) => i.type === 'project');
+  const videos = items.filter((i) => i.type === 'video');
+  if (name === 'project') {
+    list.replaceChildren(videos.length ? section('videos', null, videos, 'video') : emptyState('Noch keine Videos', 'Dieses Projekt ist leer.'));
+    return;
   }
-  if (p.fps !== null) {
-    html += '<a class="btn btn--quiet" href="/admin/projects/' + p.id + '/edl">EDL</a>';
+  if (!items.length) { list.replaceChildren(emptyState('Noch keine Reviews')); return; }
+  list.replaceChildren(
+    projects.length ? section('projects', 'Projekte', projects, 'project') : '',
+    videos.length ? section('videos', 'Einzelne Videos', videos, 'video') : '');
+}
+
+function renderCrumbs() {
+  const crumbs = $('crumbs');
+  const { name } = state.route;
+  if (name === 'trash') { crumbs.replaceChildren(h('span', { class: 'crumb crumb--static' }, 'Papierkorb')); return; }
+  if (name === 'home') { crumbs.replaceChildren(h('h1', { class: 'crumb crumb--static' }, 'Reviews')); return; }
+  const title = state.data?.project?.title || '…';
+  crumbs.replaceChildren(
+    h('button', { class: 'crumb', type: 'button', onclick: () => navigate('#/') }, 'Reviews'),
+    h('span', { class: 'crumb__sep' }, '/'),
+    h('h1', { class: 'crumb crumb--static' }, title));
+}
+
+/**
+ * Die Leiste bleibt immer stehen, ohne Auswahl mit einer Zusammenfassung.
+ * Würde sie erst mit der Auswahl erscheinen, rutschte die Liste nach unten.
+ */
+function renderSelbar() {
+  const sel = selectedItems();
+  const items = currentItems();
+  $('selbar').classList.toggle('is-empty', !sel.length);
+  $('sel-clear').hidden = !sel.length;
+  $('layout').hidden = state.route.name === 'trash';
+  for (const b of $('layout').querySelectorAll('button')) b.classList.toggle('is-on', b.dataset.layout === state.layout);
+  for (const l of $('list').querySelectorAll('.list')) l.classList.toggle('has-sel', sel.length > 0);
+  if (!sel.length) {
+    const p = items.filter((i) => i.type === 'project').length;
+    const v = items.length - p;
+    const parts = [p && plural(p, 'Projekt', 'Projekte'), v && plural(v, 'Video', 'Videos')].filter(Boolean);
+    $('sel-count').textContent = parts.join(' · ');
+    $('sel-actions').replaceChildren();
+    return;
   }
-  html += '<button class="btn btn--quiet" data-edit="' + p.id + '">Bearbeiten</button>';
-  html += '<button class="btn btn--ghost" data-del="' + p.id + '" data-title="' + esc(p.title) + '">' +
-          (p.video_status === "uploading" ? "Verwerfen" : "Löschen") + '</button>';
-  return html;
+  $('sel-count').textContent = `${sel.length} ausgewählt`;
+  $('sel-actions').replaceChildren(...actionsFor(sel).map((a) => iconButton(a, 'ibtn--bar')));
 }
 
-function renderProjects() {
-  const wrap = $("projects");
-  if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
-
-  return api("/admin/projects").then(function (data) {
-    shareBase = data.share_base;
-    const projects = data.projects || [];
-    projectsById = {};
-    projects.forEach(function (p) { projectsById[p.id] = p; });
-
-    if (!projects.length) {
-      wrap.innerHTML = '<h2>Reviews</h2><p class="muted">Noch keine Reviews angelegt.</p>';
-      return;
-    }
-
-    wrap.innerHTML = '<h2>Reviews</h2><table class="table">' +
-      '<thead><tr><th>Titel</th><th class="hide-sm">Erstellt</th><th>Status</th><th>Kommentare</th><th class="hide-sm">Aufrufe</th><th></th></tr></thead><tbody>' +
-      projects.map(function (p) {
-        return '<tr>' +
-          '<td><strong>' + esc(p.title) + '</strong>' +
-            (p.has_password ? ' <span class="badge">Passwort</span>' : '') + '</td>' +
-          '<td class="hide-sm">' + fmtDate(p.created_at) + '</td>' +
-          '<td>' + esc(STATUS_LABEL[p.video_status] || p.video_status) + '</td>' +
-          '<td>' + p.comment_count +
-            (p.open_count ? ' <span class="badge badge--solid">' + p.open_count + ' offen</span>' : '') + '</td>' +
-          '<td class="hide-sm">' + p.view_count +
-            (p.last_viewed_at ? '<br><span class="muted">zuletzt ' + esc(fmtDateTime(p.last_viewed_at)) + '</span>' : '') + '</td>' +
-          '<td><div class="row-actions">' + rowActions(p) + '</div></td>' +
-        '</tr>';
-      }).join("") +
-      '</tbody></table>';
-
-    wrap.querySelectorAll("[data-copy]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        const link = shareBase + "/r/" + b.getAttribute("data-copy");
-        (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject())
-          .then(function () {
-            b.textContent = "Kopiert";
-            setTimeout(function () { b.textContent = "Link kopieren"; }, 1600);
-          })
-          .catch(function () { window.prompt("Link zum Kopieren:", link); });
-      });
-    });
-
-    wrap.querySelectorAll("[data-open]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        window.open("/r/" + b.getAttribute("data-open"), "_blank", "noopener");
-      });
-    });
-
-    wrap.querySelectorAll("[data-edit]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        openEdit(projectsById[b.getAttribute("data-edit")]);
-      });
-    });
-
-    wrap.querySelectorAll("input[data-resume]").forEach(function (input) {
-      input.addEventListener("change", async function () {
-        const file = input.files[0];
-        if (!file) return;
-        const id = input.getAttribute("data-resume");
-        try {
-          const res = await api("/admin/projects/" + id + "/upload-signature");
-          await uploadToProject(file, id, res.upload);
-        } catch (e) {
-          if (e.name !== "AbortError") window.alert(e.message);
-        }
-        renderProjects();
-      });
-    });
-
-    wrap.querySelectorAll("[data-del]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        if (!window.confirm('Review „' + b.getAttribute("data-title") +
-            '" samt aller Kommentare löschen?\n\nDas Video wird auch bei Bunny gelöscht.')) return;
-        api("/admin/projects/" + b.getAttribute("data-del") + "/delete", { method: "POST" })
-          .then(renderProjects)
-          .catch(function (e) { window.alert(e.message); });
-      });
-    });
-
-    // Solange Bunny noch encodet, alle 15 Sekunden nachsehen.
-    if (projects.some(function (p) { return p.video_status === "encoding"; })) {
-      pollTimer = setTimeout(renderProjects, 15000);
-    }
-  }).catch(function (e) {
-    wrap.innerHTML = '<p class="error">' + esc(e.message) + '</p>';
-  });
+export function render() {
+  const { name } = state.route;
+  document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('is-active', a.dataset.nav === (name === 'trash' ? 'trash' : 'home')));
+  $('btn-new-project').hidden = name !== 'home';
+  $('btn-project-link').hidden = name !== 'project';
+  $('btn-project-edit').hidden = name !== 'project';
+  $('btn-upload').hidden = name === 'trash';
+  renderCrumbs();
+  renderList();
+  renderSelbar();
 }
 
-/* ---------- Review bearbeiten ---------- */
-
-function openEdit(p) {
-  editId = p.id;
-  $("edit-title").value = p.title;
-  $("edit-dl").value = p.download;
-  $("edit-fps").value = "";
-  $("edit-fps-row").hidden = p.fps !== null;
-  $("edit-pw-action").value = "keep";
-  $("edit-pw").value = "";
-  $("edit-pw").hidden = true;
-  $("edit-error").textContent = "";
-  $("edit").showModal();
+/** Auswahl in der vorhandenen Liste nachziehen, ohne sie neu aufzubauen. */
+function syncSelection() {
+  for (const row of $('list').querySelectorAll('.row[data-key]')) {
+    const on = state.selection.has(row.dataset.key);
+    row.classList.toggle('is-selected', on);
+    const cb = row.querySelector('.c-check input');
+    if (cb) cb.checked = on;
+  }
+  for (const all of $('list').querySelectorAll('input[data-all]')) {
+    const keys = [...$('list').querySelectorAll(`.list[data-section="${all.dataset.all}"] .row[data-key]`)].map((r) => r.dataset.key);
+    all.checked = keys.length > 0 && keys.every((k) => state.selection.has(k));
+  }
+  renderSelbar();
 }
 
-$("edit-pw-action").addEventListener("change", function () {
-  $("edit-pw").hidden = $("edit-pw-action").value !== "set";
-  if (!$("edit-pw").hidden) $("edit-pw").focus();
+function toggle(key) {
+  state.selection.has(key) ? state.selection.delete(key) : state.selection.add(key);
+  syncSelection();
+}
+
+/* ---------- Klicks und Tastatur ---------- */
+
+$('list').addEventListener('click', (ev) => {
+  const all = ev.target.closest('input[data-all]');
+  if (all) {
+    const keys = [...$('list').querySelectorAll(`.list[data-section="${all.dataset.all}"] .row[data-key]`)].map((r) => r.dataset.key);
+    for (const k of keys) all.checked ? state.selection.add(k) : state.selection.delete(k);
+    syncSelection();
+    return;
+  }
+  const row = ev.target.closest('.row[data-key]');
+  if (!row) return;
+  const key = row.dataset.key;
+  // Auch ein Klick knapp neben die Checkbox wählt, statt die Kachel zu öffnen.
+  if (ev.target.closest('.c-check')) { toggle(key); return; }
+  if (ev.target.closest('.c-actions')) return;
+  if (ev.metaKey || ev.ctrlKey) { toggle(key); return; }
+  const item = currentItems().find((i) => i.key === key);
+  if (!item) return;
+  if (item.type === 'project') navigate(`#/projekt/${item.card.id}`);
+  else openView(item);
 });
 
-$("edit-cancel").addEventListener("click", function () { $("edit").close(); });
-
-$("edit-form").addEventListener("submit", async function (ev) {
-  ev.preventDefault();
-  const body = {
-    title: $("edit-title").value.trim(),
-    download: $("edit-dl").value,
-    password_action: $("edit-pw-action").value,
-    password: $("edit-pw").value
-  };
-  const fps = $("edit-fps").value.trim().replace(",", ".");
-  if (!$("edit-fps-row").hidden && fps !== "") body.fps = fps;
-
-  $("edit-save").disabled = true;
-  $("edit-error").textContent = "";
-  try {
-    await api("/admin/projects/" + editId, { method: "POST", body: body });
-    $("edit").close();
-    renderProjects();
-  } catch (e) {
-    $("edit-error").textContent = e.message;
-  } finally {
-    $("edit-save").disabled = false;
+document.addEventListener('keydown', (ev) => {
+  if ($('dlg').open || ev.target.matches('input, textarea, select')) return;
+  if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'a' && currentItems().length) {
+    ev.preventDefault();
+    state.selection = new Set(currentItems().map((i) => i.key));
+    syncSelection();
+  } else if (ev.key === 'Escape' && state.selection.size) {
+    state.selection.clear();
+    syncSelection();
   }
 });
 
-/* ---------- Neues Review anlegen ---------- */
-
-function resetCreateForm() {
-  $("new-title").value = "";
-  $("new-file").value = "";
-  $("new-dl").value = "off";
-  $("new-pw").value = "";
+$('sel-clear').addEventListener('click', () => { state.selection.clear(); syncSelection(); });
+for (const b of $('layout').querySelectorAll('button')) {
+  b.append(icon(b.dataset.layout));
+  b.addEventListener('click', () => setLayout(b.dataset.layout));
 }
 
-$("create").addEventListener("click", async function () {
-  const errEl = $("new-error");
-  const btn = $("create");
-  errEl.textContent = "";
-
-  const file = $("new-file").files[0];
-  if (!file) { errEl.textContent = "Bitte eine Videodatei auswählen."; return; }
-
-  btn.disabled = true;
-  try {
-    const res = await api("/admin/projects", {
-      method: "POST",
-      body: { title: $("new-title").value.trim(), download: $("new-dl").value, password: $("new-pw").value, filename: file.name }
-    });
-    renderProjects();
-    await uploadToProject(file, res.id, res.upload);
-    resetCreateForm();
-  } catch (e) {
-    if (e.name !== "AbortError") errEl.textContent = e.message;
-  } finally {
-    btn.disabled = false;
-    renderProjects();
-  }
+$('btn-upload').addEventListener('click', () => handlers.upload());
+$('btn-new-project').addEventListener('click', () => handlers.newProject());
+$('btn-project-edit').addEventListener('click', () => { if (state.data?.project) handlers.editProject(state.data.project); });
+$('btn-project-link').addEventListener('click', () => {
+  if (state.data?.project) copyLink({ type: 'project', card: state.data.project });
+});
+$('logout').addEventListener('click', async () => {
+  try { await api('/admin/logout', { method: 'POST' }); } finally { location.href = '/admin'; }
 });
 
-$("logout").addEventListener("click", function () {
-  api("/admin/logout", { method: "POST" }).finally(function () {
-    window.location.href = "/admin";
-  });
-});
-
-renderProjects();
+window.addEventListener('hashchange', () => load());
+load();

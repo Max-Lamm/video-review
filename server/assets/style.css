@@ -446,3 +446,75 @@ a.tile:hover .tile__title { color: var(--accent); }
 
 /* Beschriftungen in gestapelten Formularen stehen über dem Feld. */
 .form-grid label:not(.check):not(.radio):not(.btn) { display: block; margin-bottom: 0.4rem; }
+
+/* ============================================================
+   Admin im Aufbau von Transfer. Liste, Kacheln, Auswahlleiste und
+   Symbolknöpfe kommen aus base.css, hier nur die Review-Spalten,
+   Projektkacheln und Status.
+   ============================================================ */
+
+/* .fm liegt in .app, das schon den Rand setzt. */
+.app > .fm { max-width: none; padding-left: 0; padding-right: 0; }
+.topbar .top__nav .linkbtn { font-size: 14px; }
+
+.lib + .lib { margin-top: 2.5rem; }
+.lib .section-label { margin: 1.75rem 0 0; }
+.lib .row--head { padding-top: 0.75rem; }
+
+/* Spalten: Auswahl, Titel, Datum, Offen, Aufrufe, Letzter Aufruf, Aktionen. */
+.row--vid { grid-template-columns: 32px minmax(0, 1fr) 140px 64px 84px 150px 272px; cursor: pointer; }
+/* Spalten: Auswahl, Titel, Videos, Offen, Geändert, Aktionen. */
+.row--proj { grid-template-columns: 32px minmax(0, 1fr) 140px 64px 150px 272px; cursor: pointer; }
+.row--head { cursor: default; }
+.c-open, .c-views, .c-last, .c-count { color: var(--text-light); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c-views { text-align: right; padding-right: 1.25rem; overflow: visible; }
+
+.c-name > .icon { color: var(--text-light); flex-shrink: 0; }
+.c-label { display: block; min-width: 0; }
+.c-label .name { color: var(--text-white); }
+.c-sub { display: none; color: var(--text-light); font-size: 12px; font-variant-numeric: tabular-nums; }
+.c-sub .badge { margin-left: 0.4rem; }
+.c-ver { color: var(--accent); font-size: 0.85em; font-weight: 600; margin-left: 0.4em; }
+.is-status { color: var(--text-light); font-style: italic; }
+.is-error { color: var(--accent); font-style: normal; }
+.row .badge { padding: 0.05rem 0.45rem; font-size: 11px; font-weight: 700; }
+
+/* Tooltips am rechten Rand nach links öffnen, sonst ragen sie aus dem Fenster. */
+.layout .ibtn[data-tip]:last-child::after,
+/* In der Zeile ist das letzte Element „mehr“, oft verborgen, deshalb die letzten zwei. */
+.c-actions .ibtn[data-tip]:nth-last-child(-n+2)::after { left: auto; right: 0; transform: none; }
+
+/* ---------- Kacheln ---------- */
+
+.list.is-grid .row { cursor: pointer; }
+.list.is-grid .row:hover { background: var(--bg-card); }
+.list.is-grid .c-name > .icon,
+.list.is-grid .c-open, .list.is-grid .c-views, .list.is-grid .c-last, .list.is-grid .c-count { display: none; }
+.list.is-grid .c-sub { display: flex; align-items: center; min-height: 20px; }
+.list.is-grid .c-thumb { aspect-ratio: 16 / 9; }
+.list.is-grid .c-thumb img { object-fit: cover; }
+.list.is-grid.has-sel .c-check { opacity: 1; }
+.c-thumb__status { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-light); padding: 0 0.5rem; text-align: center; }
+.c-thumb__status.is-error { color: var(--accent); }
+
+/* Projekt: bis zu vier Vorschaubilder im 2×2-Raster. */
+.list.is-grid .c-thumb--quad { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 2px; place-items: stretch; }
+.list.is-grid .c-thumb--quad img { position: static; width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+.list.is-grid .c-thumb--q1 { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+.list.is-grid .c-thumb--q2 { grid-template-rows: 1fr; }
+.list.is-grid .c-thumb--quad > .icon { place-self: center; }
+
+/* ---------- Schmal ---------- */
+
+@media (hover: none), (max-width: 900px) {
+  .row--vid { grid-template-columns: 32px minmax(0, 1fr) 120px 56px 84px 36px; }
+  .row--vid .c-last { display: none; }
+  .row--proj { grid-template-columns: 32px minmax(0, 1fr) 100px 56px 110px 36px; }
+}
+@media (max-width: 720px) {
+  .row--vid, .row--proj { grid-template-columns: 28px minmax(0, 1fr) 36px; }
+  .row--vid .c-open, .row--vid .c-views, .row--proj .c-open, .row--proj .c-count { display: none; }
+  .c-sub { display: flex; align-items: center; }
+  .top__nav { gap: 0.9rem; }
+  .topbar .top__nav a, .topbar .top__nav .linkbtn { font-size: 13px; }
+}

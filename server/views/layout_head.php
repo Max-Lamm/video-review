@@ -1,5 +1,6 @@
 <?php
 /** @var string $pageTitle */
+/** @var bool $adminNav Navigation des Admins, nur auf /admin nach dem Login. */
 $title = isset($pageTitle) && $pageTitle !== '' ? $pageTitle : 'Video-Review';
 ?>
 <!doctype html>
@@ -23,4 +24,11 @@ $title = isset($pageTitle) && $pageTitle !== '' ? $pageTitle : 'Video-Review';
       <span class="brand__name">maxlamm</span>
       <span class="brand__app">Review</span>
     </a>
+<?php if (!empty($adminNav)): ?>
+    <nav class="top__nav">
+      <a href="#/" data-nav="home">Reviews</a>
+      <a href="#/papierkorb" data-nav="trash">Papierkorb</a>
+      <button class="linkbtn" id="logout" type="button">Abmelden</button>
+    </nav>
+<?php endif; ?>
   </header>
