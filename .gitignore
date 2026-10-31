@@ -8,3 +8,6 @@ review-data/
 *.sqlite-shm
 
 .DS_Store
+
+# Mockups aus dem Brainstorming
+.superpowers/
