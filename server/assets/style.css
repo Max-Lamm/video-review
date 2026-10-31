@@ -149,6 +149,23 @@ a.tile:hover .tile__title { color: var(--accent); }
   }
 }
 
+/* Entwurf Hochkant (9:16, 4:5): app.js setzt .is-portrait und --ratio.
+   Desktop: Video links in voller Fensterhöhe, Kommentare bekommen den Rest.
+   Handy: untereinander wie bisher, das Video aber höchstens 65 % der
+   Fensterhöhe hoch und mittig. */
+.review.is-portrait .player {
+  padding-top: 0;
+  aspect-ratio: var(--ratio);
+  width: min(100%, calc(65vh * var(--ratio)));
+  margin: 0 auto;
+}
+@media (min-width: 901px) {
+  .review.is-portrait .review-grid { grid-template-columns: auto minmax(340px, 1fr); }
+  .review.is-portrait .review-grid__main { width: max(320px, calc((100vh - 17rem) * var(--ratio))); }
+  .review.is-portrait .player { width: 100%; }
+  .review.is-portrait .review__stand { flex-wrap: wrap; white-space: normal; }
+}
+
 /* ---------- Player ---------- */
 
 .player {

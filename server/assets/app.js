@@ -236,6 +236,7 @@
     if (window.ReviewControls) window.ReviewControls.build(v, v.parentElement);
     v.addEventListener("loadedmetadata", function () {
       state.duration = v.duration || 0;
+      applyAspect(v);
       renderMarkers();
     });
     v.addEventListener("durationchange", function () {
@@ -268,6 +269,20 @@
       }
       attachSource(BOOT.videoUrl, null, false);
     }).catch(showPlayerError);
+  }
+
+  // Entwurf Hochkant (Phase 4): Ist das Video höher als breit (9:16, 4:5),
+  // bekommt die Seite ein eigenes Layout. 16:9 und quadratisch bleiben wie
+  // bisher. Das Verhältnis steht erst mit den Metadaten fest.
+  function applyAspect(v) {
+    var w = v.videoWidth;
+    var h = v.videoHeight;
+    if (!w || !h) return;
+    var page = document.querySelector(".review");
+    var portrait = w / h < 0.95;
+    page.classList.toggle("is-portrait", portrait);
+    if (portrait) page.style.setProperty("--ratio", String(w / h));
+    else page.style.removeProperty("--ratio");
   }
 
   // Springt zur Stelle, startet die Wiedergabe aber NICHT — wie in Frame.io.

@@ -577,6 +577,43 @@ test('Punkt 13: Videos per Drag & Drop verschieben', async ({ admin, csrf }) => 
   await page.close();
 });
 
+test('Punkt 12: Entwurf Hochkant-Layout', async ({ browser, admin, csrf }) => {
+  const quer = await createVideo(admin, csrf, { title: 'e2e-quer' });
+  const hoch = await createVideo(admin, csrf, { title: 'e2e-hoch' }, { hoch: true });
+  await addComment(admin, hoch.slug, 'Anna', 2, 'Hochkant-Kommentar');
+  const ctx = await newContext(browser);
+  const page = await ctx.newPage();
+
+  await page.goto(`${base}/r/${quer.slug}`);
+  await waitForVideo(page);
+  check('16:9: kein Hochkant', !(await page.evaluate(() => document.querySelector('.review').classList.contains('is-portrait'))));
+  const qp = await page.locator('.player').boundingBox();
+  const qm = await page.locator('.review-grid__main').boundingBox();
+  check('16:9: Player füllt die Spalte', Math.abs(qp.width - qm.width) < 1);
+  check('16:9: Seitenverhältnis 16:9', Math.abs(qp.height - qp.width * 0.5625) < 1.5);
+
+  await page.goto(`${base}/r/${hoch.slug}`);
+  await waitForVideo(page);
+  await page.waitForFunction(() => document.querySelector('.review').classList.contains('is-portrait'));
+  ok('9:16 erkannt');
+  const hp = await page.locator('.player').boundingBox();
+  check('9:16: Seitenverhältnis', Math.abs(hp.width / hp.height - 0.5625) < 0.02);
+  check('9:16: passt ins Fenster', hp.y + hp.height <= 900);
+  const side = await page.locator('.review-grid__side').boundingBox();
+  check('9:16: Kommentare rechts daneben', side.x >= hp.x + hp.width);
+  check('9:16: Kommentare breiter als bei 16:9', side.width > 1280 - qm.width - 100);
+  await shot(page, 'p12-hoch-desktop');
+
+  await page.setViewportSize({ width: 375, height: 800 });
+  const mp = await page.locator('.player').boundingBox();
+  check('Handy: Video höchstens 65 % hoch', mp.height <= 800 * 0.65 + 1);
+  check('Handy: mittig', Math.abs((mp.x + mp.width / 2) - 375 / 2) < 20);
+  check('Handy: kein seitliches Scrollen', (await page.evaluate(() => document.documentElement.scrollWidth)) <= 375);
+  await page.waitForTimeout(300);
+  await shot(page, 'p12-hoch-handy');
+  await ctx.close();
+});
+
 /* ---------- Start ---------- */
 
 (async () => {
