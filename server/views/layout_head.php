@@ -16,6 +16,8 @@ $title = isset($pageTitle) && $pageTitle !== '' ? $pageTitle : 'Video-Review';
 <link rel="stylesheet" href="<?= e(asset_url('base.css')) ?>">
 <link rel="stylesheet" href="<?= e(asset_url('style.css')) ?>">
 </head>
+<?php // Kundenseiten tragen den Footer, nur Admin und Admin-Login nicht.
+$withFooter = empty($brandLink); ?>
 <body<?= !empty($withFooter) ? ' class="pub"' : '' ?>>
 <div class="app">
   <header class="topbar">
