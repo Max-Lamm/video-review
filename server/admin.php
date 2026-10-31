@@ -568,3 +568,49 @@ function handle_delete_comment(int $id): never {
     }
     json_out(['ok' => true]);
 }
+
+/* ---------- Papierkorb ---------- */
+
+/** Prüft die Auswahl aus dem Body: [{type, id}, ...], mindestens ein Eintrag. */
+function parse_trash_items(mixed $items): array {
+    if (!is_array($items) || !$items || count($items) > 500) {
+        json_fail(422, 'Bitte mindestens einen Eintrag auswählen.');
+    }
+    $out = [];
+    foreach ($items as $item) {
+        if (!is_array($item) || !in_array($item['type'] ?? null, ['project', 'video', 'version'], true) || !is_int($item['id'] ?? null)) {
+            json_fail(422, 'Ungültige Auswahl.');
+        }
+        $out[] = ['type' => $item['type'], 'id' => $item['id']];
+    }
+    return $out;
+}
+
+/** GET /admin/trash */
+function handle_trash_list(): never {
+    json_out(['items' => trash_list(), 'trash_days' => (int)config()['TRASH_DAYS']]);
+}
+
+/** POST /admin/trash */
+function handle_trash(array $body): never {
+    $items = parse_trash_items($body['items'] ?? null);
+    try {
+        $n = trash_items($items);
+    } catch (TrashError $e) {
+        json_fail(422, $e->getMessage());
+    }
+    json_out(['ok' => true, 'trashed' => $n]);
+}
+
+/** POST /admin/trash/restore */
+function handle_trash_restore(array $body): never {
+    json_out(['ok' => true, 'restored' => trash_restore(parse_trash_items($body['items'] ?? null))]);
+}
+
+/** POST /admin/trash/purge, mit {items} oder {all: true} für „Papierkorb leeren". */
+function handle_trash_purge(array $body): never {
+    $purged = ($body['all'] ?? false) === true
+        ? trash_purge(null, 0)
+        : trash_purge(parse_trash_items($body['items'] ?? null));
+    json_out(['ok' => true, 'purged' => $purged]);
+}

@@ -51,4 +51,8 @@ return [
     // Gültigkeit signierter Video-URLs in Sekunden. Für den Test der stillen
     // Erneuerung kurz auf 60 setzen.
     'VIDEO_URL_TTL' => 6 * 3600,
+
+    // Tage, die Einträge im Papierkorb liegen, bevor server/cron.php sie
+    // endgültig löscht. Weggelassen heißt 30.
+    'TRASH_DAYS' => 30,
 ];

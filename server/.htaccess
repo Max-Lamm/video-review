@@ -24,7 +24,8 @@ RewriteRule ^(.*)$ https://review.maxlamm.de/$1 [R=301,L]
 # Jede weitere .php-Datei hier ist ein Include, kein Einstiegspunkt. Ohne diese
 # Regeln führt Apache sie direkt aus (200 mit leerem Body, weil sie nur
 # Funktionen definieren). Nur index.php darf angefordert werden.
-RewriteRule ^(db|auth|totp|api|admin|bunny|config|edl)\.php$ - [R=404,L]
+# cron.php läuft nur per Cronjob auf der Konsole und bricht sonst selbst ab.
+RewriteRule ^(db|auth|totp|api|admin|bunny|config|edl|cron)\.php$ - [R=404,L]
 RewriteRule ^(views|tests)/ - [R=404,L]
 
 # Dateien und Ordner mit führendem Punkt nie ausliefern.

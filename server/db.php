@@ -37,6 +37,7 @@ function config(): array {
         $cfg['VIDEO_URL_TTL']      ??= 6 * 3600;
         $cfg['BUNNY_API_BASE']     ??= 'https://video.bunnycdn.com';
         $cfg['BUNNY_TUS_ENDPOINT'] ??= 'https://video.bunnycdn.com/tusupload';
+        $cfg['TRASH_DAYS']         ??= 30;
     }
     return $cfg;
 }

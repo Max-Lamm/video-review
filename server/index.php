@@ -154,6 +154,29 @@ if (preg_match('#^/admin/comments/(\d+)/delete$#', $path, $m) && $method === 'PO
     handle_delete_comment((int)$m[1]);
 }
 
+if ($path === '/admin/trash' && $method === 'GET') {
+    require_admin();
+    handle_trash_list();
+}
+
+if ($path === '/admin/trash' && $method === 'POST') {
+    require_admin();
+    require_csrf();
+    handle_trash(read_json_body());
+}
+
+if ($path === '/admin/trash/restore' && $method === 'POST') {
+    require_admin();
+    require_csrf();
+    handle_trash_restore(read_json_body());
+}
+
+if ($path === '/admin/trash/purge' && $method === 'POST') {
+    require_admin();
+    require_csrf();
+    handle_trash_purge(read_json_body());
+}
+
 /* ---------- Seiten ---------- */
 
 if ($path === '/admin' || $path === '/admin/') {

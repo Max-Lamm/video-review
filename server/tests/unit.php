@@ -300,6 +300,86 @@ check('current_version überspringt Papierkorb', 2, (function () use ($vid) { db
 check('video_versions ohne Papierkorb', [2, 1], array_column(video_versions($vid), 'number'));
 check('version_by_number ohne Papierkorb', null, version_by_number($vid, 3));
 
+echo "\nPapierkorb\n";
+$tsOld = '2026-01-01T00:00:00Z';
+db_run("INSERT INTO projects (slug, title, created_at) VALUES ('trashpro02x', 'Papierkorb-Projekt', :t)", [':t' => $ts]);
+$tpid = (int)db()->lastInsertRowID();
+$mkVideo = function (string $slug, string $title, ?int $project, ?string $trashed) use ($ts): int {
+    db_run('INSERT INTO videos (slug, title, project_id, created_at, trashed_at) VALUES (:s, :ti, :p, :t, :tr)',
+        [':s' => $slug, ':ti' => $title, ':p' => $project, ':t' => $ts, ':tr' => $trashed]);
+    return (int)db()->lastInsertRowID();
+};
+$mkVersion = function (int $video, int $n, string $guid) use ($ts): int {
+    db_run("INSERT INTO versions (video_id, number, bunny_guid, video_status, created_at) VALUES (:v, :n, :g, 'ready', :t)",
+        [':v' => $video, ':n' => $n, ':g' => $guid, ':t' => $ts]);
+    return (int)db()->lastInsertRowID();
+};
+$vInP = $mkVideo('trashvid001', 'Im Projekt', $tpid, null);
+$vEarly = $mkVideo('trashvid002', 'Früher gelöscht', $tpid, $tsOld);
+$vOrphan = $mkVideo('trashvid003', 'Verwaist', $trashedPid, $tsOld);
+$vOnly = $mkVideo('trashvid004', 'Eine Version', null, null);
+$onlyVersion = $mkVersion($vOnly, 1, 'guid-only-1');
+$vTwo = $mkVideo('trashvid005', 'Zwei Versionen', null, null);
+$twoV1 = $mkVersion($vTwo, 1, 'guid-two-1');
+$twoV2 = $mkVersion($vTwo, 2, 'guid-two-2');
+
+check('trash_items zählt neu gesetzte Einträge', 1, trash_items([['type' => 'project', 'id' => $tpid]]));
+check('trash_items ändert nichts doppelt', 0, trash_items([['type' => 'project', 'id' => $tpid]]));
+check('Projekt im Papierkorb versteckt Videos', true, video_is_trashed(find_video($vInP)));
+check('Video im Projekt bekommt kein eigenes trashed_at', null, find_video($vInP)['trashed_at']);
+check('Liste zeigt nur das Projekt', ['project'], array_column(array_filter(trash_list(), fn($i) => $i['type'] !== 'version' && ($i['id'] === $tpid || $i['id'] === $vInP)), 'type'));
+check('Liste: früher gelöschtes Video unter Projekt im Papierkorb fehlt', [], array_filter(trash_list(), fn($i) => $i['type'] === 'video' && $i['id'] === $vEarly));
+check('Liste: Felder', ['project', 'Papierkorb-Projekt', null], (function () use ($tpid) {
+    $i = array_values(array_filter(trash_list(), fn($i) => $i['type'] === 'project' && $i['id'] === $tpid))[0];
+    return [$i['type'], $i['title'], $i['parent_title']];
+})());
+check('Liste: purge_at nach TRASH_DAYS', gmdate('Y-m-d\TH:i:s\Z', strtotime($tsOld) + 30 * 86400), (function () use ($mkVideo, $tsOld) {
+    $solo = $mkVideo('trashvid009', 'Solo', null, $tsOld);
+    return array_values(array_filter(trash_list(), fn($i) => $i['type'] === 'video' && $i['id'] === $solo))[0]['purge_at'];
+})());
+check('Vorher einzeln gelöschtes Video bleibt liegen', true, (function () use ($tpid, $vEarly) { trash_restore([['type' => 'project', 'id' => $tpid]]); return find_video($vEarly)['trashed_at'] !== null; })());
+check('Projekt wiederhergestellt', null, find_project($tpid)['trashed_at']);
+check('Video im Projekt wieder erreichbar', false, video_is_trashed(find_video($vInP)));
+check('Liste zeigt jetzt das früher gelöschte Video mit Projekttitel', 'Papierkorb-Projekt', (function () use ($vEarly) {
+    return array_values(array_filter(trash_list(), fn($i) => $i['type'] === 'video' && $i['id'] === $vEarly))[0]['parent_title'];
+})());
+check('Wiederherstellen ohne Projekt wird einzeln', null, (function () use ($vOrphan) { trash_restore([['type' => 'video', 'id' => $vOrphan]]); return find_video($vOrphan)['project_id']; })());
+check('Wiederherstellen ohne Projekt: Einstellungen zurückgesetzt', ['off', 0, null, null], (function () use ($vOrphan) {
+    $v = find_video($vOrphan);
+    return [$v['download'], (int)$v['no_download'], $v['password_hash'], $v['trashed_at']];
+})());
+check('Wiederherstellen ohne Projekt: Passwortversion steigt', 2, (int)find_video($vOrphan)['password_version']);
+check('Wiederherstellen mit lebendem Projekt bleibt im Projekt', $tpid, (function () use ($vEarly, $tpid) { trash_restore([['type' => 'video', 'id' => $vEarly]]); return (int)find_video($vEarly)['project_id']; })());
+check('Letzte Version nicht einzeln löschbar', 'TrashError', (function () use ($onlyVersion) { try { trash_items([['type' => 'version', 'id' => $onlyVersion]]); return 'kein Fehler'; } catch (TrashError $e) { return 'TrashError'; } })());
+check('Letzte Version bleibt unverändert', null, find_version($onlyVersion)['trashed_at']);
+check('Alle Versionen auf einmal: Fehler, nichts geändert', [null, null], (function () use ($twoV1, $twoV2) {
+    try { trash_items([['type' => 'version', 'id' => $twoV1], ['type' => 'version', 'id' => $twoV2]]); } catch (TrashError $e) {}
+    return [find_version($twoV1)['trashed_at'], find_version($twoV2)['trashed_at']];
+})());
+check('Eine von zwei Versionen einzeln löschbar', 1, trash_items([['type' => 'version', 'id' => $twoV2]]));
+check('Version im Papierkorb ist nicht mehr aktuell', 1, current_version($vTwo)['number']);
+check('Liste: Version mit Videotitel', ['Version 2', 'Zwei Versionen'], (function () use ($twoV2) {
+    $i = array_values(array_filter(trash_list(), fn($i) => $i['type'] === 'version' && $i['id'] === $twoV2))[0];
+    return [$i['title'], $i['parent_title']];
+})());
+check('Video samt Version im selben Aufruf: Version zählt nicht einzeln', 1, trash_items([['type' => 'video', 'id' => $vOnly], ['type' => 'version', 'id' => $onlyVersion]]));
+check('Version restore', 1, trash_restore([['type' => 'version', 'id' => $twoV2]]));
+check('Purge ohne Papierkorb-Eintrag löscht nichts', [0, true], [trash_purge([['type' => 'video', 'id' => $vInP]]), find_video($vInP) !== null]);
+check('Purge entfernt Video ohne Version', [1, null], (function () use ($mkVideo) {
+    $id = $mkVideo('trashvid006', 'Leer', null, '2026-01-01T00:00:00Z');
+    return [trash_purge([['type' => 'video', 'id' => $id]]), find_video($id)];
+})());
+check('Purge mit Alter lässt Neues liegen und nimmt Altes', [true, true], (function () use ($mkVideo) {
+    $id = $mkVideo('trashvid007', 'Frisch', null, now_iso());
+    return [trash_purge(null, 30) >= 1, find_video($id) !== null];
+})());
+check('Purge null mit Alter nimmt Altes, samt Projekt', [true, null, null], (function () use ($mkVideo, $ts) {
+    db_run("INSERT INTO projects (slug, title, created_at, trashed_at) VALUES ('trashpro03x', 'Alt', :t, '2026-01-01T00:00:00Z')", [':t' => $ts]);
+    $p = (int)db()->lastInsertRowID();
+    $v = $mkVideo('trashvid008', 'Im alten Projekt', $p, null);
+    return [trash_purge(null, 30) >= 1, find_project($p), find_video($v)];
+})());
+
 // --- weitere Tests hier einfügen ---
 
 echo "\n$pass bestanden, $fail fehlgeschlagen\n";

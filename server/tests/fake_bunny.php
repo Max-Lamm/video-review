@@ -7,7 +7,8 @@ declare(strict_types=1);
  *   php -S localhost:8091 server/tests/fake_bunny.php
  *
  * Zustand liegt in einer JSON-Datei im Temp-Verzeichnis. Steuerung:
- *   POST /_fake/reset              alles leeren
+ *   POST /_fake/reset              alles leeren, auch den Löschzähler
+ *   GET  /_fake/deleted            {"deleted": n}, Zahl der DELETE-Anfragen seit dem Reset
  *   POST /_fake/fail-next          nächste API-Anfrage antwortet mit 500
  *   POST /_fake/status/<guid>      Felder des Videos überschreiben, z. B.
  *                                  {"status":4,"hasMP4Fallback":true,"availableResolutions":"720p,1080p"}
@@ -47,9 +48,12 @@ if ($method === 'OPTIONS') {
 /* ---------- Steuerung ---------- */
 
 if ($path === '/_fake/reset') {
-    $db = ['videos' => [], 'tus' => [], 'fail_next' => false];
+    $db = ['videos' => [], 'tus' => [], 'fail_next' => false, 'deleted' => 0];
     $save();
     out(200, ['ok' => true]);
+}
+if ($path === '/_fake/deleted') {
+    out(200, ['deleted' => (int)($db['deleted'] ?? 0)]);
 }
 if ($path === '/_fake/fail-next') {
     $db['fail_next'] = true;
@@ -136,6 +140,7 @@ if (preg_match('#^/library/[^/]+/videos/([0-9a-f-]{36})$#', $path, $m)) {
     }
     if ($method === 'DELETE') {
         unset($db['videos'][$m[1]]);
+        $db['deleted'] = (int)($db['deleted'] ?? 0) + 1;
         $save();
         out(200, ['success' => true]);
     }

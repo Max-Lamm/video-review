@@ -47,7 +47,7 @@ check "Login-Seite erreichbar"        200 "$(code "$BASE/admin")"
 
 echo
 echo "Includes sind keine Einstiegspunkte"
-for f in config.php db.php auth.php api.php admin.php bunny.php edl.php views/review.php; do
+for f in config.php db.php auth.php api.php admin.php bunny.php edl.php cron.php views/review.php; do
   got="$(code "$BASE/$f")"
   # Unter Apache 403/404 (per .htaccess), unter `php -S` 200 mit leerem Body,
   # weil der Dev-Server keine .htaccess kennt. Beides ist hier akzeptabel;
@@ -78,6 +78,10 @@ check "Upload melden"         401 "$(code -X POST "$BASE/admin/versions/1/upload
 check "Version bearbeiten"    401 "$(code -X POST -H "$J" -d '{"fps":25}' "$BASE/admin/versions/1")"
 check "EDL-Export"            401 "$(code "$BASE/admin/versions/1/edl")"
 check "Kommentar löschen"     401 "$(code -X POST "$BASE/admin/comments/1/delete")"
+check "Papierkorb ansehen"    401 "$(code "$BASE/admin/trash")"
+check "In den Papierkorb"     401 "$(code -X POST -H "$J" -d '{"items":[{"type":"video","id":1}]}' "$BASE/admin/trash")"
+check "Wiederherstellen"      401 "$(code -X POST -H "$J" -d '{"items":[{"type":"video","id":1}]}' "$BASE/admin/trash/restore")"
+check "Endgültig löschen"     401 "$(code -X POST -H "$J" -d '{"all":true}' "$BASE/admin/trash/purge")"
 
 echo
 echo "Alte Routen sind weg"
@@ -116,6 +120,8 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
       RBODY="${out%$'\n'*}"
     }
     post_code() { post "$1" "$2"; echo "$RCODE"; }
+    # ti <typ> <id>: Papierkorb-Auswahl mit einem Eintrag. JSON mit \" in "$(...)" zerlegt bash 3.2 (macOS).
+    ti() { printf '{"items":[{"type":"%s","id":%s}]}' "$1" "$2"; }
     fake_status() { curl -s -o /dev/null -X POST -H 'Content-Type: application/json' -d "$2" "$FAKE_BUNNY/_fake/status/$1"; }
     # vfield <id> <pfad>: Feld aus GET /admin/videos/<id>, z. B. video.version.number
     vfield() { auth_body "$BASE/admin/videos/$1" | jfield "$2"; }
@@ -133,7 +139,6 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
         foreach ($d["projects"] ?? [] as $p) { if ($p["title"] === $argv[1]) { $x = $p[$argv[2]] ?? "";
           echo is_bool($x) ? ($x ? "true" : "false") : (is_array($x) ? json_encode($x) : (string)$x); } }' "$1" "$2"
     }
-    SMOKE_DB="$(php -r 'echo sys_get_temp_dir();')/review-smoke/review.sqlite"
 
     curl -s -o /dev/null -X POST "$FAKE_BUNNY/_fake/reset"
 
@@ -246,15 +251,11 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     check "Neue Version für unbekanntes Video" 404 "$(post_code "/admin/videos/999999/versions" '{"filename":"b.mp4"}')"
 
     # Nummern werden nie doppelt vergeben, auch wenn eine Version im Papierkorb liegt.
-    # Der Papierkorb kommt mit Task 4, bis dahin setzt sqlite3 trashed_at direkt.
-    if command -v sqlite3 > /dev/null && [[ -f "$SMOKE_DB" ]]; then
-      sqlite3 "$SMOKE_DB" "UPDATE versions SET trashed_at = '2026-01-01T00:00:00Z' WHERE id = $VER2B"
-      post "/admin/videos/$VID2/versions" '{"filename":"c.mp4"}'
-      check "Nummer nach Papierkorb ist v3" 3 "$(echo "$RBODY" | jfield number)"
-      check "Karte zeigt v3" 3 "$(pfield "$PID" videos.0.version.number)"
-    else
-      printf '  skip  %s\n' "Nummernvergabe mit Papierkorb (sqlite3 oder Datenbank nicht gefunden)"
-    fi
+    post /admin/trash "$(ti version "$VER2B")"
+    check "Version in den Papierkorb" 200 "$RCODE"
+    post "/admin/videos/$VID2/versions" '{"filename":"c.mp4"}'
+    check "Nummer nach Papierkorb ist v3" 3 "$(echo "$RBODY" | jfield number)"
+    check "Karte zeigt v3" 3 "$(pfield "$PID" videos.0.version.number)"
 
     echo
     echo "Projekt bearbeiten"
@@ -319,24 +320,85 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
 
     echo
     echo "Projekt im Papierkorb"
-    if command -v sqlite3 > /dev/null && [[ -f "$SMOKE_DB" ]]; then
-      post /admin/projects '{"title":"smoke-trash","download":"off"}'
-      TPID="$(echo "$RBODY" | jfield id)"
-      sqlite3 "$SMOKE_DB" "UPDATE projects SET trashed_at = '2026-01-01T00:00:00Z' WHERE id = $TPID"
-      check "Video in fremdes Projekt im Papierkorb" 422 \
-        "$(post_code /admin/videos "{\"title\":\"x\",\"filename\":\"a.mp4\",\"project_id\":$TPID}")"
-      check "Verschieben in Projekt im Papierkorb" 422 "$(post_code /admin/videos/move "{\"ids\":[$VID1],\"project_id\":$TPID}")"
-      check "Projekt im Papierkorb: 404" 404 "$(auth_code "$BASE/admin/projects/$TPID")"
-      check "Projekt im Papierkorb fehlt in der Bibliothek" "" "$(libproject smoke-trash id)"
-    else
-      printf '  skip  %s\n' "Projekt im Papierkorb (sqlite3 oder Datenbank nicht gefunden, aktiv ab Task 4)"
-    fi
+    post /admin/projects '{"title":"smoke-trash","download":"off"}'
+    TPID="$(echo "$RBODY" | jfield id)"
+    check "Projekt in den Papierkorb" 200 "$(post_code /admin/trash "$(ti project "$TPID")")"
+    check "Video in fremdes Projekt im Papierkorb" 422 \
+      "$(post_code /admin/videos '{"title":"x","filename":"a.mp4","project_id":'"$TPID"'}')"
+    check "Verschieben in Projekt im Papierkorb" 422 "$(post_code /admin/videos/move '{"ids":['"$VID1"'],"project_id":'"$TPID"'}')"
+    check "Projekt im Papierkorb: 404" 404 "$(auth_code "$BASE/admin/projects/$TPID")"
+    check "Projekt im Papierkorb fehlt in der Bibliothek" "" "$(libproject smoke-trash id)"
+
+    echo
+    echo "Papierkorb"
+    # trashitem <typ> <titel> <feld>: Feld eines Eintrags aus GET /admin/trash
+    trashitem() {
+      auth_body "$BASE/admin/trash" | php -r '$d = json_decode(stream_get_contents(STDIN), true);
+        foreach ($d["items"] ?? [] as $i) { if ($i["type"] === $argv[1] && $i["title"] === $argv[2]) { echo $i[$argv[3]] ?? ""; } }' "$1" "$2" "$3"
+    }
+    check "Liste: Projekt" "$TPID" "$(trashitem project smoke-trash id)"
+    check "Liste: Löschtag gesetzt" 1 "$(trashitem project smoke-trash purge_at | grep -c '^20[0-9-]*T[0-9:]*Z$')"
+    check "Liste: trash_days" 30 "$(auth_body "$BASE/admin/trash" | jfield trash_days)"
+    check "Auswahl leer" 422 "$(post_code /admin/trash '{"items":[]}')"
+    check "Auswahl ohne Liste" 422 "$(post_code /admin/trash '{}')"
+    check "Auswahl mit unbekanntem Typ" 422 "$(post_code /admin/trash '{"items":[{"type":"comment","id":1}]}')"
+    check "Auswahl mit Text als ID" 422 "$(post_code /admin/trash '{"items":[{"type":"video","id":"1"}]}')"
+    VER3="$(vfield "$VID3" video.version.id)"
+    check "Letzte Version nicht einzeln löschbar" 422 "$(post_code /admin/trash "$(ti version "$VER3")")"
+    check "Video mit letzter Version bleibt sichtbar" smoke-pw "$(libvideo smoke-pw title)"
+
+    SLUG3="$(vfield "$VID3" video.slug)"
+    check "Video in den Papierkorb" 200 "$(post_code /admin/trash "$(ti video "$VID3")")"
+    check "Video im Papierkorb: 404 im Admin" 404 "$(auth_code "$BASE/admin/videos/$VID3")"
+    check "Video im Papierkorb fehlt in der Bibliothek" "" "$(libvideo smoke-pw id)"
+    check "Liste: Video" "$VID3" "$(trashitem video smoke-pw id)"
+    check "Verschieben eines Videos im Papierkorb zählt nicht" 0 "$(post /admin/videos/move '{"ids":['"$VID3"'],"project_id":null}'; echo "$RBODY" | jfield moved)"
+    check "Wiederherstellen" 200 "$(post_code /admin/trash/restore "$(ti video "$VID3")")"
+    check "Wiederhergestellt: wieder in der Bibliothek" smoke-pw "$(libvideo smoke-pw title)"
+    check "Wiederhergestellt: nicht mehr in der Liste" "" "$(trashitem video smoke-pw id)"
+
+    echo
+    echo "Endgültig löschen"
+    # Der Fake zählt DELETE-Anfragen seit dem letzten Reset, wir vergleichen mit dem Stand davor.
+    DEL0="$(curl -s "$FAKE_BUNNY/_fake/deleted" | jfield deleted)"
+    post_code /admin/trash "$(ti video "$VID3")" > /dev/null
+    check "Löschen ohne Auswahl" 422 "$(post_code /admin/trash/purge '{}')"
+    check "Nicht im Papierkorb: nichts gelöscht" 0 "$(post /admin/trash/purge "$(ti video "$VID1")"; echo "$RBODY" | jfield purged)"
+    check "Einzel-Video noch da" smoke-1 "$(libvideo smoke-1 title)"
+    # Bunny fällt aus: Version, Video und Eintrag bleiben stehen
+    curl -s -o /dev/null -X POST "$FAKE_BUNNY/_fake/fail-next"
+    post /admin/trash/purge "$(ti video "$VID3")"
+    check "Bunny-Ausfall: nichts gelöscht" 0 "$(echo "$RBODY" | jfield purged)"
+    check "Bunny-Ausfall: Eintrag bleibt" "$VID3" "$(trashitem video smoke-pw id)"
+    check "Bunny-Ausfall: kein Bunny-Löschen" 0 "$(($(curl -s "$FAKE_BUNNY/_fake/deleted" | jfield deleted) - DEL0))"
+    post /admin/trash/purge "$(ti video "$VID3")"
+    check "Löschen" 1 "$(echo "$RBODY" | jfield purged)"
+    check "Löschen ruft Bunny DELETE" 1 "$(($(curl -s "$FAKE_BUNNY/_fake/deleted" | jfield deleted) - DEL0))"
+    check "Gelöscht: nicht mehr in der Liste" "" "$(trashitem video smoke-pw id)"
+    # Papierkorb leeren: das Projekt und die Version aus dem Nummern-Test
+    post /admin/trash/purge '{"all":true}'
+    check "Papierkorb leeren" 200 "$RCODE"
+    check "Papierkorb leeren: zwei Einträge" 2 "$(echo "$RBODY" | jfield purged)"
+    check "Papierkorb leer" "[]" "$(auth_body "$BASE/admin/trash" | jfield items)"
+    check "Papierkorb leeren löscht die Version bei Bunny" 2 "$(($(curl -s "$FAKE_BUNNY/_fake/deleted" | jfield deleted) - DEL0))"
+    check "Projekt gelöscht" 404 "$(auth_code "$BASE/admin/projects/$TPID")"
 
     # --- Kundenseite: aktiv ab Task 5 (WITH_PUBLIC=1) ---
     # Die alten Abschnitte unten laufen noch gegen die Ein-Video-API und sind
     # bis Task 5 nicht angepasst. Task 5 schreibt sie auf Videos, Versionen und
     # die Routen /r/ und /p/ um und entfernt den Schalter.
     if [[ -n "${WITH_PUBLIC:-}" ]]; then
+      # nach Task 5: Papierkorb auf den Kunden-Routen
+      echo
+      echo "Papierkorb auf der Kundenseite"
+      SLUG1B="$(vfield "$VID1" video.slug)"
+      post_code /admin/trash "$(ti video "$VID1")" > /dev/null
+      check "Video im Papierkorb: /r/<slug> 404" 404 "$(code "$BASE/r/$SLUG1B")"
+      post_code /admin/trash/restore "$(ti video "$VID1")" > /dev/null
+      post_code /admin/trash "$(ti project "$PID")" > /dev/null
+      check "Projekt im Papierkorb: /p/<slug> 404" 404 "$(code "$BASE/p/$PSLUG")"
+      post_code /admin/trash/restore "$(ti project "$PID")" > /dev/null
+
       echo
       echo "Passwortschutz"
       P4="$(create_project '{"title":"smoke-pw","download":"mp4","password":"geheim-123"}')"
