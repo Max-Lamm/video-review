@@ -31,7 +31,21 @@
   <div id="list" aria-label="Reviews"><p class="hint">Lade …</p></div>
 </main>
 
-<aside class="queue" id="queue" hidden aria-live="polite"></aside>
+<aside class="queue" id="queue" hidden aria-live="polite">
+  <div class="queue__head">
+    <div>
+      <strong id="q-title">Uploads</strong>
+      <span class="queue__stat" id="q-stat"></span>
+    </div>
+    <div class="queue__btns">
+      <button class="linkbtn" id="q-pause" type="button">Pause</button>
+      <button class="linkbtn" id="q-clear" type="button">Fertige ausblenden</button>
+      <button class="linkbtn" id="q-toggle" type="button" aria-label="Einklappen">–</button>
+    </div>
+  </div>
+  <progress class="queue__bar" id="q-bar" max="1" value="0"></progress>
+  <ol class="queue__list" id="q-list"></ol>
+</aside>
 <div class="drop" id="drop" hidden><p id="drop-text">Loslassen zum Hochladen</p></div>
 <div class="toast" id="toast" role="status" hidden></div>
 <dialog class="dlg" id="dlg"></dialog>

@@ -8,6 +8,7 @@
  * auf der Kundenseite in neuem Tab. Die Checkbox oder Cmd/Strg-Klick wählt.
  * Auswahlschlüssel sind 'p:<id>' für Projekte und 'v:<id>' für Videos.
  */
+import { enqueueUploads, resumeUpload, initDrop, pickFiles, configureUploads } from './admin-upload.js';
 import { $, h, icon, iconButton, toast, api, copyText, fmtDay, fmtDateTime } from './admin-ui.js';
 
 export const state = {
@@ -33,6 +34,20 @@ export const handlers = {
   move: later,              // (videos[])
   trash: later,             // (items[]), items: {type: 'project'|'video', id}
 };
+
+/*
+ * Upload ohne Dialog, bis Task 9 ihn liefert: Dateiwahl, dann Standardwerte
+ * (Einzelnes Video: Download aus, kein Passwort. Im Projekt: erbt).
+ */
+const uploadTarget = () => (state.route.name === 'trash' ? null : { projectId: state.route.name === 'project' ? state.route.id : null });
+handlers.upload = () => pickFiles((files) => enqueueUploads(files, uploadTarget() || {}));
+handlers.newVersion = (video) => pickFiles((files) => enqueueUploads(files, { videoId: video.id }), { multiple: false });
+handlers.resumeUpload = (video) => {
+  if (!video.version) return;
+  pickFiles((files) => resumeUpload(video.version.id, files[0]), { multiple: false });
+};
+configureUploads({ reload: () => load(true) });
+initDrop(uploadTarget);
 
 /* ---------- Ansicht merken ---------- */
 
