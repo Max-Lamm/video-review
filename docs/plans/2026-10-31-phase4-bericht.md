@@ -1,12 +1,13 @@
 # Phase 4: Bericht Nachtlauf
 
-**Stand: weiter bei Punkt 1**
+**Stand: weiter bei Punkt 2**
 
 Plan: `2026-10-31-phase4-feedback-plan.md`. Branch `phase4-feedback`, nichts gepusht, nichts deployt.
 
 | Punkt | Status | Commit | Geprüft |
 |---|---|---|---|
 | 0 Browser-Tests | fertig | siehe git log | e2e grün im echten Chrome (H.264-HLS aus ffmpeg) |
+| 1 Tippen fokussiert | fertig | siehe git log | e2e: erstes Zeichen landet, Video pausiert, Kürzel/Leertaste/Namensfeld unberührt |
 
 ## Entscheidungen ohne Max
 

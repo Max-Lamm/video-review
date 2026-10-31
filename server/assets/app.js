@@ -459,6 +459,21 @@
     setComposerTime(v ? (v.currentTime || 0) : 0);
   }
 
+  // Wer irgendwo auf der Seite lostippt, schreibt einen Kommentar. Der Fokus
+  // wechselt noch im keydown, deshalb landet schon das erste Zeichen im Feld,
+  // und dessen input-Ereignis hält das Video an. Leertaste bleibt Play/Pause,
+  // Tastenkürzel und Tasten ohne Zeichen bleiben beim Browser.
+  function initTypeToComment() {
+    document.addEventListener("keydown", function (ev) {
+      if (ev.defaultPrevented || ev.isComposing) return;
+      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      if (ev.key.length !== 1 || ev.key === " ") return;
+      var t = ev.target;
+      if (t && t.closest && t.closest("input, textarea, select, [contenteditable], dialog, .dlmenu")) return;
+      $("body").focus();
+    });
+  }
+
   function setComposerTime(t) {
     var chip = $("chip");
     state.composerTime = (t == null ? null : Math.floor(t));
@@ -628,6 +643,7 @@
       $("author").select();
     });
     $("send").addEventListener("click", submitComment);
+    initTypeToComment();
     // Ein Tipp neben die Leiste schließt die Sprechblase auf Touch-Geräten.
     document.addEventListener("pointerdown", function (ev) {
       if (state.bubbleFor != null && !ev.target.closest(".marker")) hideBubble();

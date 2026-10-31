@@ -128,6 +128,36 @@ test('Grundlauf: Video spielt, Kommentar mit Timecode', async ({ browser, admin,
   await ctx.close();
 });
 
+test('Punkt 1: Tippen ohne Klick fokussiert das Textfeld', async ({ browser, admin, csrf }) => {
+  const v = await createVideo(admin, csrf, { title: 'e2e-tippen' });
+  const ctx = await newContext(browser);
+  const page = await ctx.newPage();
+  await page.goto(`${base}/r/${v.slug}`);
+  await waitForVideo(page);
+  await page.evaluate(() => { const p = document.getElementById('player'); p.muted = true; return p.play(); });
+  await page.waitForFunction(() => document.getElementById('player').currentTime > 1.2);
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.type('ab');
+  eq('Feld hat den Fokus', 'body', await page.evaluate(() => document.activeElement.id));
+  eq('Erstes Zeichen ist im Feld', 'ab', await page.inputValue('#body'));
+  check('Video pausiert', await page.evaluate(() => document.getElementById('player').paused));
+  check('Zeitchip zeigt Timecode', /bei \d+:\d\d/.test(await page.textContent('#chip')));
+
+  // Kürzel und Leertaste bleiben beim Browser.
+  await page.fill('#body', '');
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('Meta+a');
+  await page.keyboard.press('Space');
+  eq('Kürzel und Leertaste schreiben nichts', '', await page.inputValue('#body'));
+
+  // Im Namensfeld bleibt das Zeichen dort.
+  await page.click('#author');
+  await page.keyboard.type('Max');
+  eq('Namensfeld behält Eingabe', 'Max', await page.inputValue('#author'));
+  eq('Kommentarfeld bleibt leer', '', await page.inputValue('#body'));
+  await ctx.close();
+});
+
 /* ---------- Start ---------- */
 
 (async () => {
