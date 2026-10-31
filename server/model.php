@@ -74,13 +74,17 @@ function version_by_number(int $videoId, int $number): ?array {
 
 /* ---------- Download und Zugang ---------- */
 
-/** Im Projekt gilt die Einstellung des Projekts, außer das Video hat den Schalter „kein Download". */
+/**
+ * Im Projekt gilt die Einstellung des Projekts, außer das Video hat eine
+ * eigene (download_override). 'inherit' heißt: wie das Projekt.
+ */
 function effective_download(array $video, ?array $project): string {
     if ($project === null) {
         return (string)$video['download'];
     }
-    if ((int)$video['no_download'] === 1) {
-        return 'off';
+    $own = (string)($video['download_override'] ?? 'inherit');
+    if ($own !== 'inherit') {
+        return $own;
     }
     return (string)$project['download'];
 }
@@ -338,7 +342,7 @@ function trash_restore(array $items): int {
                     if ($video['project_id'] !== null && ($project === null || $project['trashed_at'] !== null)) {
                         db_run(
                             "UPDATE videos
-                                SET trashed_at = NULL, project_id = NULL, download = 'off', no_download = 0,
+                                SET trashed_at = NULL, project_id = NULL, download = 'off', no_download = 0, download_override = 'inherit',
                                     password_hash = NULL, password_version = password_version + 1
                               WHERE id = :id",
                             [':id' => $id]

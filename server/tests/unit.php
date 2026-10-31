@@ -18,6 +18,7 @@ require_once __DIR__ . '/../auth.php';
 require_once __DIR__ . '/../totp.php';
 require_once __DIR__ . '/../model.php';
 require_once __DIR__ . '/../api.php';
+require_once __DIR__ . '/../admin.php';
 
 $pass = 0;
 $fail = 0;
@@ -122,6 +123,32 @@ check('Fehler beim Beiseitelegen: Rollback lässt alles beim Alten', 'legacy', (
     try { db_migrate($c, null); } catch (Throwable $e) {}
     return db_schema_state($c);
 })());
+
+echo "\nMigration download_override (Phase 4)\n";
+// Schema wie auf main vor Phase 4: videos ohne download_override.
+$pre = new SQLite3(':memory:');
+$pre->exec("CREATE TABLE projects (id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT UNIQUE NOT NULL, title TEXT NOT NULL,
+    download TEXT NOT NULL DEFAULT 'off', password_hash TEXT, password_version INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL, trashed_at TEXT)");
+$pre->exec("CREATE TABLE videos (id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT UNIQUE NOT NULL, title TEXT NOT NULL,
+    project_id INTEGER REFERENCES projects(id) ON DELETE CASCADE, download TEXT NOT NULL DEFAULT 'off',
+    no_download INTEGER NOT NULL DEFAULT 0, password_hash TEXT, password_version INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL, trashed_at TEXT)");
+$pre->exec("INSERT INTO projects (slug, title, download, created_at) VALUES ('pppppppppp', 'P', 'both', 'x')");
+$pre->exec("INSERT INTO videos (slug, title, project_id, no_download, created_at) VALUES ('aaaaaaaaaa', 'an', 1, 0, 'x')");
+$pre->exec("INSERT INTO videos (slug, title, project_id, no_download, created_at) VALUES ('bbbbbbbbbb', 'aus', 1, 1, 'x')");
+$pre->exec("INSERT INTO videos (slug, title, project_id, download, created_at) VALUES ('cccccccccc', 'einzeln', NULL, 'mp4', 'x')");
+db_create_schema($pre);
+check('Spalte angelegt', true, db_has_column($pre, 'videos', 'download_override'));
+check('Video ohne Schalter erbt', 'inherit', $pre->querySingle("SELECT download_override FROM videos WHERE slug = 'aaaaaaaaaa'"));
+check('Video mit Schalter wird off', 'off', $pre->querySingle("SELECT download_override FROM videos WHERE slug = 'bbbbbbbbbb'"));
+check('Einzelnes Video bleibt inherit', 'inherit', $pre->querySingle("SELECT download_override FROM videos WHERE slug = 'cccccccccc'"));
+check('Einzelnes Video behält download', 'mp4', $pre->querySingle("SELECT download FROM videos WHERE slug = 'cccccccccc'"));
+check('no_download bleibt', 1, (int)$pre->querySingle("SELECT no_download FROM videos WHERE slug = 'bbbbbbbbbb'"));
+$pre->exec("UPDATE videos SET download_override = 'mp4' WHERE slug = 'aaaaaaaaaa'");
+db_create_schema($pre);
+check('Zweiter Lauf ändert nichts', 'mp4', $pre->querySingle("SELECT download_override FROM videos WHERE slug = 'aaaaaaaaaa'"));
+check('Zweiter Lauf: off bleibt', 'off', $pre->querySingle("SELECT download_override FROM videos WHERE slug = 'bbbbbbbbbb'"));
 
 echo "\nDownload-Dateiname\n";
 // Formel live gegen die Library geprüft (2026-10-08): der Parameter geht
@@ -249,7 +276,21 @@ foreach ([[3, 0, 5.0, 'b'], [3, 1, null, 'a'], [3, 0, 1.0, 'c'], [1, 0, 2.0, 'al
 
 check('effective_download einzeln', 'mp4', effective_download(['project_id' => null, 'download' => 'mp4', 'no_download' => 0], null));
 check('effective_download erbt', 'both', effective_download(['project_id' => 1, 'download' => 'off', 'no_download' => 0], ['download' => 'both']));
-check('effective_download Schalter', 'off', effective_download(['project_id' => 1, 'download' => 'mp4', 'no_download' => 1], ['download' => 'both']));
+// Phase 4: download_override statt Schalter. no_download allein wirkt nicht mehr.
+check('effective_download eigener Modus aus', 'off', effective_download(['project_id' => 1, 'download' => 'mp4', 'no_download' => 1, 'download_override' => 'off'], ['download' => 'both']));
+foreach (['off', 'mp4', 'original', 'both'] as $pd) {
+    check("effective_download Projekt {$pd}, Video inherit", $pd, effective_download(['project_id' => 1, 'download' => 'off', 'download_override' => 'inherit'], ['download' => $pd]));
+    foreach (['off', 'mp4', 'original', 'both'] as $vd) {
+        check("effective_download Projekt {$pd}, Video {$vd}", $vd, effective_download(['project_id' => 1, 'download' => 'off', 'download_override' => $vd], ['download' => $pd]));
+    }
+}
+check('effective_download einzeln ignoriert override', 'mp4', effective_download(['project_id' => null, 'download' => 'mp4', 'download_override' => 'off'], null));
+check('parse_download_override inherit', 'inherit', parse_download_override(['download_override' => 'inherit']));
+check('parse_download_override original', 'original', parse_download_override(['download_override' => 'original']));
+check('parse_download_override ungültig', null, parse_download_override(['download_override' => 'alles']));
+check('parse_download_override alter Schalter an', 'off', parse_download_override(['no_download' => true]));
+check('parse_download_override alter Schalter aus', 'inherit', parse_download_override(['no_download' => false]));
+check('parse_download_override nichts', 'inherit', parse_download_override([]));
 check('access_owner Projekt', 'p:projslug', access_owner(['slug' => 'vidslug', 'password_hash' => null, 'password_version' => 1, 'project_id' => 1], ['slug' => 'projslug', 'password_hash' => 'h', 'password_version' => 4])['key']);
 check('access_owner Projekt: Hash und Version vom Projekt', ['h', 4], (function () {
     $o = access_owner(['slug' => 'vidslug', 'password_hash' => null, 'password_version' => 1, 'project_id' => 1], ['slug' => 'projslug', 'password_hash' => 'h', 'password_version' => 4]);

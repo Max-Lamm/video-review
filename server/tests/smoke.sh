@@ -200,6 +200,7 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     post /admin/videos "{\"title\":\"smoke-pv\",\"filename\":\"a.mp4\",\"project_id\":$PID,\"download\":\"off\",\"password\":\"ignoriert\"}"
     check "Video im Projekt anlegen" 201 "$RCODE"
     VID2="$(echo "$RBODY" | jfield id)"
+    VSLUG2="$(echo "$RBODY" | jfield slug)"
     VER2="$(echo "$RBODY" | jfield version_id)"
     GUID2="$(echo "$RBODY" | jfield upload.guid)"
     check "Video im Projekt: Link" "$BASE/p/$PSLUG/$(echo "$RBODY" | jfield slug)" "$(echo "$RBODY" | jfield url)"
@@ -218,6 +219,17 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     check "Projekt-Download bleibt" both "$(pfield "$PID" project.download)"
     post "/admin/videos/$VID2" '{"title":"smoke-pv","no_download":false}'
     check "Download wieder an" both "$(pfield "$PID" videos.0.effective_download)"
+    # Phase 4: eigener Download pro Video im Projekt.
+    post "/admin/videos/$VID2" '{"title":"smoke-pv","download_override":"original"}'
+    check "Eigener Download pro Video" 200 "$RCODE"
+    check "Eigener Download: wirkt" original "$(pfield "$PID" videos.0.effective_download)"
+    check "Eigener Download: Feld" original "$(pfield "$PID" videos.0.download_override)"
+    check "Eigener Download: Projektwert mitgeliefert" both "$(pfield "$PID" videos.0.project_download)"
+    check "Eigener Download: Kundenseite nur Original" 1 "$(curl -s "$BASE/r/$VSLUG2" | grep -c 'Original herunterladen')"
+    check "Eigener Download: Kundenseite ohne Menü" 0 "$(curl -s "$BASE/r/$VSLUG2" | grep -c 'id="dl-toggle"')"
+    check "Eigener Download ungültig" 422 "$(post_code "/admin/videos/$VID2" '{"title":"smoke-pv","download_override":"alles"}')"
+    post "/admin/videos/$VID2" '{"title":"smoke-pv","download_override":"inherit"}'
+    check "Wieder wie Projekt" both "$(pfield "$PID" videos.0.effective_download)"
     post "/admin/videos/$VID2" '{"title":""}'
     check "Videotitel leer" 422 "$RCODE"
 

@@ -191,8 +191,9 @@ der Admin zeigt „Wird verarbeitet …" und fragt alle 15 Sekunden nach. Bei
 „Bereit" erscheint der Link zum Kopieren.
 
 Download-Optionen pro Projekt, einzelnes Video oder Video: kein Download,
-Ansichtskopie (MP4 bis 1080p), Originaldatei oder beides. Ein Video kann den
-Download des Projekts abschalten, aber nicht erweitern. Bei „beides" öffnet der
+Ansichtskopie (MP4 bis 1080p), Originaldatei oder beides. Ein Video im Projekt
+übernimmt den Download des Projekts („Wie Projekt") oder hat eine eigene Wahl
+(Spalte `download_override`, seit Phase 4). Bei „beides" öffnet der
 Knopf „Download" ein Menü, und der Kunde wählt MP4 oder Original
 (`/download?file=mp4|original`). Der Download-Knopf leitet auf eine signierte
 Bunny-URL weiter, die 10 Minuten gilt.

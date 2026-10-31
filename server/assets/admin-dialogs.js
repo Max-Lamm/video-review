@@ -20,6 +20,14 @@ const DOWNLOADS = [
   ['both', 'Beides (Kunde wählt)'],
 ];
 
+const dlLabel = (mode) => (DOWNLOADS.find(([v]) => v === mode) || [mode, mode])[1];
+
+/** Download eines Videos im Projekt: wie das Projekt oder eine eigene Wahl. */
+const overrideOptions = (projectDownload) => [
+  ['inherit', projectDownload ? `Wie Projekt (${dlLabel(projectDownload)})` : 'Wie Projekt'],
+  ...DOWNLOADS,
+];
+
 const VSTATUS = { uploading: 'Upload offen', encoding: 'wird verarbeitet …', ready: 'Bereit', failed: 'Fehler' };
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -132,9 +140,9 @@ export async function openUploadDialog({ projectId = null } = {}) {
     const titleField = field('Titel', title, 'up-title');
     const dl = select(DOWNLOADS, 'off', 'up-dl');
     const pw = h('input', { type: 'text', id: 'up-pw', autocomplete: 'off', maxlength: 200, placeholder: 'leer lassen für kein Passwort' });
-    const noDl = h('input', { type: 'checkbox', id: 'up-nodl' });
+    const ovr = select(overrideOptions(null), 'inherit', 'up-ovr');
     const single = h('div', {}, field('Download', dl, 'up-dl'), field('Passwort (optional)', pw, 'up-pw'));
-    const inProject = h('div', { class: 'field' }, h('label', { class: 'check' }, noDl, 'Kein Download für dieses Video'));
+    const inProject = h('div', {}, field('Download', ovr, 'up-ovr'));
     const msg = h('p', { class: 'msg', role: 'alert' });
     let edited = false;
     title.addEventListener('input', () => { edited = true; });
@@ -147,6 +155,10 @@ export async function openUploadDialog({ projectId = null } = {}) {
       const toProject = target.value !== '';
       single.hidden = toProject;
       inProject.hidden = !toProject;
+      if (toProject) {
+        const p = projects.find((x) => String(x.id) === target.value);
+        ovr.options[0].textContent = overrideOptions(p && p.download)[0][1];
+      }
     };
     files.addEventListener('change', sync);
     target.addEventListener('change', sync);
@@ -161,7 +173,7 @@ export async function openUploadDialog({ projectId = null } = {}) {
           projectId: toProject ? Number(target.value) : null,
           title: files.files.length === 1 ? title.value.trim() : '',
           download: dl.value,
-          noDownload: noDl.checked,
+          downloadOverride: ovr.value,
           password: pw.value,
         });
         close(true);
@@ -247,9 +259,9 @@ export async function openVideoDialog(videoId) {
     let extra;
     let extraBody;
     if (inProject) {
-      const nd = h('input', { type: 'checkbox', id: 'vd-nodl', checked: video.no_download });
-      extra = h('div', { class: 'field' }, h('label', { class: 'check' }, nd, 'Kein Download für dieses Video'));
-      extraBody = () => ({ no_download: nd.checked });
+      const ovr = select(overrideOptions(video.project_download), video.download_override || 'inherit', 'vd-ovr');
+      extra = field('Download', ovr, 'vd-ovr');
+      extraBody = () => ({ download_override: ovr.value });
     } else {
       const dl = select(DOWNLOADS, video.download, 'vd-dl');
       const pe = passwordEdit('Neu setzen und Entfernen melden alle Kunden ab, die das alte Passwort eingegeben haben.');

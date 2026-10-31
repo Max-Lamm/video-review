@@ -26,6 +26,7 @@ function db_create_schema(SQLite3 $conn): void {
             project_id       INTEGER REFERENCES projects(id) ON DELETE CASCADE,
             download         TEXT NOT NULL DEFAULT \'off\',
             no_download      INTEGER NOT NULL DEFAULT 0,
+            download_override TEXT NOT NULL DEFAULT \'inherit\',
             password_hash    TEXT,
             password_version INTEGER NOT NULL DEFAULT 1,
             created_at       TEXT NOT NULL,
@@ -78,6 +79,7 @@ function db_create_schema(SQLite3 $conn): void {
             last_step INTEGER NOT NULL
         );
     ');
+    db_add_download_override($conn);
 }
 
 /**
@@ -137,4 +139,41 @@ function db_migrate(SQLite3 $conn, ?string $dbPath): void {
         }
     }
     db_create_schema($conn);
+}
+
+/**
+ * Phase 4: Download pro Video im Projekt mit voller Wahl. Vorher gab es nur
+ * den Schalter no_download. Die Spalte kommt additiv dazu, ein gesetzter
+ * Schalter wird zu 'off'. no_download bleibt und wird weiter mitgeschrieben,
+ * damit ein Zurückrollen des Codes die Daten richtig liest.
+ */
+function db_add_download_override(SQLite3 $conn): void {
+    if (db_has_column($conn, 'videos', 'download_override')) {
+        return;
+    }
+    $conn->enableExceptions(true);
+    $conn->exec('BEGIN IMMEDIATE');
+    try {
+        // Eine zweite Anfrage kann schneller gewesen sein.
+        if (!db_has_column($conn, 'videos', 'download_override')) {
+            $conn->exec("ALTER TABLE videos ADD COLUMN download_override TEXT NOT NULL DEFAULT 'inherit'");
+            $conn->exec("UPDATE videos SET download_override = 'off' WHERE no_download = 1");
+        }
+        $conn->exec('COMMIT');
+    } catch (Throwable $err) {
+        $conn->exec('ROLLBACK');
+        throw $err;
+    } finally {
+        @$conn->enableExceptions(false);
+    }
+}
+
+function db_has_column(SQLite3 $conn, string $table, string $column): bool {
+    $res = $conn->query('PRAGMA table_info(' . $table . ')');
+    while ($row = $res->fetchArray(SQLITE3_ASSOC)) {
+        if ($row['name'] === $column) {
+            return true;
+        }
+    }
+    return false;
 }

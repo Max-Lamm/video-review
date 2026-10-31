@@ -34,6 +34,18 @@ function parse_download_mode(mixed $value): ?string {
     return in_array($value, ['off', 'mp4', 'original', 'both'], true) ? $value : null;
 }
 
+/**
+ * Download eines Videos im Projekt: 'inherit' (wie das Projekt) oder ein
+ * eigener Modus. Ältere Aufrufer schicken noch den Schalter no_download.
+ */
+function parse_download_override(array $body): ?string {
+    if (array_key_exists('download_override', $body)) {
+        $value = (string)$body['download_override'];
+        return $value === 'inherit' ? 'inherit' : parse_download_mode($value);
+    }
+    return !empty($body['no_download']) ? 'off' : 'inherit';
+}
+
 /** Eingabe von Titel prüfen, getrimmt zurückgeben. */
 function parse_title(mixed $value): string {
     $title = trim((string)$value);
@@ -122,7 +134,9 @@ function video_card(array $video, ?array $project): array {
         'title'              => $video['title'],
         'project_id'         => $video['project_id'] === null ? null : (int)$video['project_id'],
         'download'           => $video['download'],
-        'no_download'        => (int)$video['no_download'] === 1,
+        'no_download'        => (string)$video['download_override'] === 'off',
+        'download_override'  => (string)$video['download_override'],
+        'project_download'   => $project === null ? null : (string)$project['download'],
         'effective_download' => effective_download($video, $project),
         'has_password'       => $project !== null
             ? $project['password_hash'] !== null
@@ -312,7 +326,7 @@ function handle_create_video(array $body): never {
     $projectId = $body['project_id'] ?? null;
     $download = 'off';
     $hash = null;
-    $noDownload = 0;
+    $override = 'inherit';
 
     if ($projectId !== null) {
         if (!is_int($projectId) && !(is_string($projectId) && ctype_digit($projectId))) {
@@ -323,7 +337,10 @@ function handle_create_video(array $body): never {
             json_fail(422, 'Das Projekt gibt es nicht oder es liegt im Papierkorb.');
         }
         $projectId = (int)$project['id'];
-        $noDownload = !empty($body['no_download']) ? 1 : 0;
+        $override = parse_download_override($body);
+        if ($override === null) {
+            json_fail(422, 'Ungültige Download-Option.');
+        }
     } else {
         $download = parse_download_mode($body['download'] ?? 'off');
         if ($download === null) {
@@ -349,10 +366,10 @@ function handle_create_video(array $body): never {
     db()->exec('BEGIN IMMEDIATE');
     try {
         db_run(
-            'INSERT INTO videos (slug, title, project_id, download, no_download, password_hash, created_at)
-             VALUES (:slug, :title, :pid, :dl, :nd, :pw, :created)',
+            'INSERT INTO videos (slug, title, project_id, download, no_download, download_override, password_hash, created_at)
+             VALUES (:slug, :title, :pid, :dl, :nd, :ov, :pw, :created)',
             [':slug' => $slug, ':title' => $title, ':pid' => $projectId, ':dl' => $download,
-             ':nd' => $noDownload, ':pw' => $hash, ':created' => $now]
+             ':nd' => $override === 'off' ? 1 : 0, ':ov' => $override, ':pw' => $hash, ':created' => $now]
         );
         $videoId = db()->lastInsertRowID();
         db_run(
@@ -404,17 +421,21 @@ function handle_get_video(int $id): never {
 /**
  * POST /admin/videos/<id>
  *
- * Im Projekt gelten Download und Passwort des Projekts, hier ändern sich nur
- * Titel und der Schalter „kein Download". Ein Einzelnes Video hat beides selbst.
+ * Im Projekt gilt das Passwort des Projekts. Hier ändern sich nur Titel und
+ * der eigene Download (oder 'inherit'). Ein Einzelnes Video hat beides selbst.
  */
 function handle_update_video(int $id, array $body): never {
     $v = admin_video($id);
     $title = parse_title($body['title'] ?? '');
 
     if ($v['project_id'] !== null) {
+        $override = parse_download_override($body);
+        if ($override === null) {
+            json_fail(422, 'Ungültige Download-Option.');
+        }
         db_run(
-            'UPDATE videos SET title = :title, no_download = :nd WHERE id = :id',
-            [':title' => $title, ':nd' => !empty($body['no_download']) ? 1 : 0, ':id' => $id]
+            'UPDATE videos SET title = :title, download_override = :ov, no_download = :nd WHERE id = :id',
+            [':title' => $title, ':ov' => $override, ':nd' => $override === 'off' ? 1 : 0, ':id' => $id]
         );
         json_out(['ok' => true]);
     }
@@ -426,7 +447,7 @@ function handle_update_video(int $id, array $body): never {
     [$hash, $bump] = parse_password_action($body, $v['password_hash']);
     db_run(
         'UPDATE videos
-            SET title = :title, download = :dl, no_download = 0, password_hash = :pw,
+            SET title = :title, download = :dl, no_download = 0, download_override = \'inherit\', password_hash = :pw,
                 password_version = password_version + :bump
           WHERE id = :id',
         [':title' => $title, ':dl' => $download, ':pw' => $hash, ':bump' => $bump, ':id' => $id]
@@ -476,8 +497,12 @@ function handle_move_videos(array $body): never {
                 continue;
             }
             if ($target !== null) {
+                // Zwischen Projekten bleibt der eigene Download. Ein Einzelnes
+                // Video startet im Projekt mit dem Download des Projekts.
                 db_run(
-                    'UPDATE videos SET project_id = :p, password_hash = NULL, password_version = password_version + 1
+                    'UPDATE videos SET project_id = :p, password_hash = NULL, password_version = password_version + 1,
+                            download_override = CASE WHEN project_id IS NULL THEN \'inherit\' ELSE download_override END,
+                            no_download = CASE WHEN project_id IS NULL THEN 0 ELSE no_download END
                       WHERE id = :id',
                     [':p' => $target, ':id' => (int)$v['id']]
                 );
@@ -485,7 +510,7 @@ function handle_move_videos(array $body): never {
                 $old = $v['project_id'] === null ? null : find_project((int)$v['project_id']);
                 db_run(
                     'UPDATE videos
-                        SET project_id = NULL, download = :dl, no_download = 0, password_hash = NULL,
+                        SET project_id = NULL, download = :dl, no_download = 0, download_override = \'inherit\', password_hash = NULL,
                             password_version = password_version + 1
                       WHERE id = :id',
                     [':dl' => effective_download($v, $old), ':id' => (int)$v['id']]

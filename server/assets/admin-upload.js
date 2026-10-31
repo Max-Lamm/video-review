@@ -32,7 +32,7 @@ const titleOf = (file) => file.name.replace(/\.[^.]+$/, '').trim().slice(0, 200)
 /**
  * Stellt Dateien in die Queue. Mit target.videoId entsteht eine neue Version
  * (nur eine Datei), sonst pro Datei ein neues Video. target: {projectId, videoId,
- * title, download, noDownload, password}.
+ * title, download, downloadOverride, password}.
  */
 export function enqueueUploads(files, target = {}) {
   files = [...files];
@@ -110,7 +110,7 @@ async function prepare(item) {
     const body = { title: item.title, filename: item.file.name };
     if (t.projectId != null) {
       body.project_id = t.projectId;
-      if (t.noDownload) body.no_download = true;
+      if (t.downloadOverride && t.downloadOverride !== 'inherit') body.download_override = t.downloadOverride;
     } else {
       body.download = t.download || 'off';
       if (t.password) body.password = t.password;

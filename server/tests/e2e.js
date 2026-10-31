@@ -324,6 +324,36 @@ test('Punkt 7: Player im Homepage-Look mit Tempo', async ({ browser, admin, csrf
   await ctx.close();
 });
 
+async function createProject(ctx, csrf, fields) {
+  const r = await api(ctx, csrf, 'POST', '/admin/projects', { download: 'off', ...fields });
+  if (r.status !== 201) throw new Error('Projekt anlegen: ' + r.status);
+  return r.body;
+}
+
+test('Punkt 8: Download pro Video im Projekt', async ({ admin, csrf }) => {
+  const p = await createProject(admin, csrf, { title: 'e2e-dl-proj', download: 'both' });
+  const v = await createVideo(admin, csrf, { title: 'e2e-dl-video', project_id: p.id });
+  const page = await admin.newPage();
+  await page.goto(`${base}/admin#/projekt/${p.id}`);
+  const row = page.locator('.row[data-key^="v:"]', { hasText: 'e2e-dl-video' });
+  await row.locator('[aria-label="Bearbeiten"]').click();
+  await page.waitForSelector('#vd-ovr');
+  eq('erste Option nennt den Projektwert', 'Wie Projekt (Beides (Kunde wählt))', await page.$eval('#vd-ovr option', (o) => o.textContent));
+  eq('Standard ist wie Projekt', 'inherit', await page.inputValue('#vd-ovr'));
+  await page.selectOption('#vd-ovr', 'original');
+  await page.click('dialog button[type="submit"]');
+  await page.waitForFunction(() => !document.getElementById('dlg').open);
+  const r = await api(admin, null, 'GET', `/admin/projects/${p.id}`);
+  eq('gespeichert', 'original', r.body.videos[0].download_override);
+  eq('wirkt', 'original', r.body.videos[0].effective_download);
+
+  await page.goto(`${base}/admin#/projekt/${p.id}`);
+  await page.locator('.row[data-key^="v:"]', { hasText: 'e2e-dl-video' }).locator('[aria-label="Bearbeiten"]').click();
+  await page.waitForSelector('#vd-ovr');
+  eq('Dialog zeigt die eigene Wahl', 'original', await page.inputValue('#vd-ovr'));
+  await page.close();
+});
+
 /* ---------- Start ---------- */
 
 (async () => {

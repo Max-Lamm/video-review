@@ -1,6 +1,6 @@
 # Phase 4: Bericht Nachtlauf
 
-**Stand: weiter bei Punkt 8**
+**Stand: weiter bei Punkt 9**
 
 Plan: `2026-10-31-phase4-feedback-plan.md`. Branch `phase4-feedback`, nichts gepusht, nichts deployt.
 
@@ -12,6 +12,7 @@ Plan: `2026-10-31-phase4-feedback-plan.md`. Branch `phase4-feedback`, nichts gep
 | 3+4 Versionsauswahl mittig, Datum | fertig (ein Commit, gleiche Stelle im Markup) | siehe git log | e2e: über dem Video, mittig, Datum bei aktueller und alter Version, Handy einzeilig. Verschiedene Upload-Daten nicht testbar (beide Versionen entstehen am selben Tag) |
 | 5+6 Erledigt und EDL nur Admin | fertig (ein Commit) | siehe git log | smoke: ohne Login 401, ohne CSRF 401, mit Login 200, Kunde liest done. e2e: Kunde ohne Knopf, mit Markierung, ohne EDL. Admin hakt per Klick ab, EDL-Download mit Markern |
 | 7 Player-Look mit Tempo | fertig | siehe git log | e2e: Play/Pause, Tempo-Menü per Maus und Tastatur, Tempo überlebt neue Quelle, Leertaste, Marker, Kartensprung ohne Autoplay, Tippen aus der Leiste, Ausblenden, Handy-Breite. Sichtprüfung per Screenshot. Safari und iPhone (Vollbild, Touch) offen |
+| 8 Download pro Video | fertig | siehe git log | unit: alle 20 Kombinationen Projekt × Video, Parser, Migration auf altem Schema. smoke: Override setzen, ungültig 422, Kundenseite zeigt nur Original. e2e: Dialog zeigt „Wie Projekt (…)“, speichert. Migration gegen echte Alt-DB vom main-Code |
 
 ## Entscheidungen ohne Max
 
@@ -24,3 +25,7 @@ Plan: `2026-10-31-phase4-feedback-plan.md`. Branch `phase4-feedback`, nichts gep
 - Punkt 7: Die Leiste steckt in einer eigenen Datei `assets/player.js`, die Review-Logik bleibt in `app.js`. Keine Buchstaben-Kürzel wie auf der Homepage (k, m, f), denn ein Buchstabe startet jetzt einen Kommentar. Leertaste und Pfeile links/rechts (±5 s) gehen, wenn kein Feld und kein Knopf den Fokus hat.
 - Punkt 7: Ohne native Controls gibt es kein Download-Menü mehr. Ein Rechtsklick auf das Video ist gesperrt, als Ersatz für `controlslist="nodownload"`.
 - Punkt 7: Die Kommentar-Marker bleiben als eigene Leiste unter dem Video. Im Vollbild sind sie nicht sichtbar, wie bisher.
+- Punkt 8: Volle Wahl heißt auch, ein Video kann mehr erlauben als das Projekt (Projekt „kein Download“, Video „Original“). So war die Antwort „Volle Wahl“ gemeint, die Alternative „nur einschränken“ hast du abgelehnt.
+- Punkt 8: `no_download` wird weiter mitgeschrieben (1 genau bei `off`). Wenn du den Code zurückrollen musst, liest der alte Code die Daten richtig. Nur eigene Modi wie „Original“ gehen dann verloren und werden zu „Wie Projekt“.
+- Punkt 8: Die API nimmt weiter `no_download` an (für alte Browser-Tabs nach dem Deploy).
+- Punkt 8: Die Migration läuft beim ersten Aufruf nach dem Deploy (jede Anfrage prüft die Spalte). Geprüft gegen eine Datenbank, die der Code von `main` angelegt hat: `no_download = 1` wird `off`, sonst `inherit`, Einzelvideos behalten `download`, ein zweiter Start ändert nichts.
