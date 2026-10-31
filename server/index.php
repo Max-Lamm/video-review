@@ -6,6 +6,7 @@ require_once __DIR__ . '/bunny.php';
 require_once __DIR__ . '/edl.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/totp.php';
+require_once __DIR__ . '/model.php';
 require_once __DIR__ . '/api.php';
 require_once __DIR__ . '/admin.php';
 

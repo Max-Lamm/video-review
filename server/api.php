@@ -8,37 +8,6 @@ declare(strict_types=1);
  * Kommentare oder Video-URLs ohne Passwort direkt über die API holen.
  */
 
-function find_project(string $slug): ?array {
-    if (!valid_slug($slug)) {
-        return null;
-    }
-    return db_one('SELECT * FROM projects WHERE slug = :slug', [':slug' => $slug]);
-}
-
-/**
- * Freigegeben ist ein Review ohne Passwort, jeder Admin und jede Session,
- * die das Passwort in der aktuellen password_version eingegeben hat. Ändert
- * Max das Passwort (Phase 2), steigt die Version und alte Freigaben enden.
- */
-function has_review_access(array $p): bool {
-    if ($p['password_hash'] === null || is_admin()) {
-        return true;
-    }
-    return ($_SESSION['unlocked'][$p['slug']] ?? null) === (int)$p['password_version'];
-}
-
-/** Projekt laden und Freigabe prüfen. Für alle JSON-Endpunkte eines Reviews. */
-function load_review(string $slug): array {
-    $p = find_project($slug);
-    if (!$p) {
-        json_fail(404, 'Review nicht gefunden');
-    }
-    if (!has_review_access($p)) {
-        json_fail(403, 'Passwort erforderlich');
-    }
-    return $p;
-}
-
 /** POST /api/review/<slug>/unlock */
 function handle_unlock(string $slug, array $body): never {
     $p = find_project($slug);
@@ -63,55 +32,6 @@ function handle_unlock(string $slug, array $body): never {
 }
 
 /**
- * Fragt Bunny nach dem Encoding-Stand, solange ein Review auf „encoding"
- * steht. Läuft im Admin und auf der Kundenseite: der Kunde soll sein Video
- * auch sehen, wenn gerade niemand den Admin offen hat.
- * Fehler bei Bunny lassen den alten Status stehen. Die Seite lädt trotzdem.
- */
-function refresh_video_status(array $p): array {
-    if ($p['video_status'] !== 'encoding') {
-        return $p;
-    }
-    try {
-        $info = bunny_video_info($p['bunny_guid']);
-    } catch (BunnyError $e) {
-        return $p;
-    }
-    if ($info['status'] !== 'encoding') {
-        db_run('UPDATE projects SET video_status = :s WHERE id = :id', [':s' => $info['status'], ':id' => (int)$p['id']]);
-        $p['video_status'] = $info['status'];
-    }
-    // Die Framerate braucht nur der EDL-Export. Bunny kennt sie, sobald das Encoding fertig ist.
-    if ($info['status'] === 'ready' && $info['framerate'] !== null && $p['fps'] === null) {
-        db_run('UPDATE projects SET fps = :f WHERE id = :id', [':f' => $info['framerate'], ':id' => (int)$p['id']]);
-        $p['fps'] = $info['framerate'];
-    }
-    return $p;
-}
-
-/**
- * Holt die Framerate für Reviews nach, die schon fertig sind, aber keine
- * haben (alle Reviews aus Phase 1). Läuft nur in der Admin-Liste, nie auf
- * der Kundenseite: liefert Bunny keinen Wert, käme sonst jeder Kundenaufruf
- * mit einer Bunny-Anfrage.
- */
-function backfill_fps(array $p): array {
-    if ($p['video_status'] !== 'ready' || $p['fps'] !== null) {
-        return $p;
-    }
-    try {
-        $info = bunny_video_info($p['bunny_guid']);
-    } catch (BunnyError $e) {
-        return $p;
-    }
-    if ($info['framerate'] !== null) {
-        db_run('UPDATE projects SET fps = :f WHERE id = :id', [':f' => $info['framerate'], ':id' => (int)$p['id']]);
-        $p['fps'] = $info['framerate'];
-    }
-    return $p;
-}
-
-/**
  * Link-Vorschauen holen die Seite, sobald Max den Link verschickt
  * (WhatsApp, iMessage, Slack). Ohne diesen Filter stünde jedes Review
  * schon vor dem ersten echten Aufruf auf 1. curl und ein fehlender
@@ -120,36 +40,6 @@ function backfill_fps(array $p): array {
 function is_link_preview(string $userAgent): bool {
     return $userAgent === ''
         || (bool)preg_match('/bot|crawl|spider|preview|facebookexternalhit|whatsapp|slack|telegram|discord|skype|curl|wget/i', $userAgent);
-}
-
-/** Zählt einen Aufruf der Kundenseite. Jedes Neuladen zählt mit, es sind Aufrufe, keine Personen. */
-function count_view(int $projectId): void {
-    db_run(
-        'UPDATE projects SET view_count = view_count + 1, last_viewed_at = :now WHERE id = :id',
-        [':now' => now_iso(), ':id' => $projectId]
-    );
-}
-
-function project_comments(int $projectId): array {
-    // Sortierung wie im Original: nach Zeitstempel, allgemeine Kommentare
-    // (t IS NULL) zuerst, innerhalb gleicher Zeit nach Anlagedatum.
-    $rows = db_all(
-        'SELECT id, author, t, body, done, created_at
-           FROM comments
-          WHERE project_id = :pid
-          ORDER BY (t IS NULL) DESC, t ASC, created_at ASC',
-        [':pid' => $projectId]
-    );
-    return array_map(static function (array $c): array {
-        return [
-            'id'         => (int)$c['id'],
-            'author'     => $c['author'],
-            't'          => $c['t'] === null ? null : (float)$c['t'],
-            'body'       => $c['body'],
-            'done'       => (bool)$c['done'],
-            'created_at' => $c['created_at'],
-        ];
-    }, $rows);
 }
 
 /** GET /api/review/<slug> */

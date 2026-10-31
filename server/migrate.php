@@ -131,7 +131,8 @@ function db_migrate(SQLite3 $conn, ?string $dbPath): void {
             $conn->exec('ROLLBACK');
             throw $err;
         } finally {
-            $conn->enableExceptions(false);
+            // PHP 8.5 meldet das Zurücksetzen als veraltet. Es ist der einzige Weg zurück zu Warnungen.
+            @$conn->enableExceptions(false);
             $conn->exec('PRAGMA foreign_keys = ' . ($fkWasOn ? 'ON' : 'OFF') . ';');
         }
     }

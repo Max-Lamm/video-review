@@ -4,12 +4,20 @@ declare(strict_types=1);
  * Offline-Tests für die reinen Funktionen. Kein Server, kein Netz.
  *   php server/tests/unit.php
  */
-require __DIR__ . '/../db.php';
-require __DIR__ . '/../bunny.php';
-require __DIR__ . '/../edl.php';
-require __DIR__ . '/../api.php';
+// Die Modell-Tests brauchen eine echte, frische Datenbank aus config.test.php.
+putenv('REVIEW_CONFIG=' . __DIR__ . '/config.test.php');
+$testCfg = require __DIR__ . '/config.test.php';
+foreach (['', '-wal', '-shm'] as $suffix) {
+    @unlink($testCfg['DB_PATH'] . $suffix);
+}
+
+require_once __DIR__ . '/../db.php';
+require_once __DIR__ . '/../bunny.php';
+require_once __DIR__ . '/../edl.php';
 require_once __DIR__ . '/../auth.php';
 require_once __DIR__ . '/../totp.php';
+require_once __DIR__ . '/../model.php';
+require_once __DIR__ . '/../api.php';
 
 $pass = 0;
 $fail = 0;
@@ -214,6 +222,83 @@ check('Code passt', intdiv($now, 30), totp_match($rfc, '081804', $now, null));
 check('Code zwei Schritte alt', null, totp_match($rfc, '081804', $now + 60, null));
 check('Code schon benutzt', null, totp_match($rfc, '081804', $now, intdiv($now, 30)));
 check('Falscher Code', null, totp_match($rfc, '000000', $now, null));
+
+echo "\nModell\n";
+$ts = '2026-10-31T00:00:00Z';
+db_run("INSERT INTO projects (slug, title, created_at) VALUES ('projslug01x', 'Projekt', :t)", [':t' => $ts]);
+$pid = (int)db()->lastInsertRowID();
+db_run("INSERT INTO projects (slug, title, created_at, trashed_at) VALUES ('trashproj01', 'Im Papierkorb', :t, :t)", [':t' => $ts]);
+$trashedPid = (int)db()->lastInsertRowID();
+db_run("INSERT INTO videos (slug, title, project_id, created_at) VALUES ('vidslug0001', 'Video', :p, :t)", [':p' => $pid, ':t' => $ts]);
+$vid = (int)db()->lastInsertRowID();
+db_run("INSERT INTO videos (slug, title, project_id, created_at) VALUES ('vidslug0002', 'Im Papierkorb', :p, :t)", [':p' => $trashedPid, ':t' => $ts]);
+$vidInTrashedProject = (int)db()->lastInsertRowID();
+db_run("INSERT INTO videos (slug, title, created_at) VALUES ('vidsingle01', 'Einzeln', :t)", [':t' => $ts]);
+$vidSingle = (int)db()->lastInsertRowID();
+$versionIds = [];
+foreach ([1, 2, 3] as $n) {
+    db_run("INSERT INTO versions (video_id, number, bunny_guid, video_status, created_at) VALUES (:v, :n, :g, :s, :t)",
+        [':v' => $vid, ':n' => $n, ':g' => "guid-$n", ':s' => $n === 3 ? 'ready' : 'encoding', ':t' => $ts]);
+    $versionIds[$n] = (int)db()->lastInsertRowID();
+}
+// Version 3: ein offener, ein erledigter Kommentar. Version 1: ein offener.
+foreach ([[3, 0, 5.0, 'b'], [3, 1, null, 'a'], [3, 0, 1.0, 'c'], [1, 0, 2.0, 'alt']] as [$n, $done, $t, $body]) {
+    db_run("INSERT INTO comments (version_id, author, t, body, done, created_at) VALUES (:v, 'Anna', :t, :b, :d, :c)",
+        [':v' => $versionIds[$n], ':t' => $t, ':b' => $body, ':d' => $done, ':c' => $ts]);
+}
+
+check('effective_download einzeln', 'mp4', effective_download(['project_id' => null, 'download' => 'mp4', 'no_download' => 0], null));
+check('effective_download erbt', 'both', effective_download(['project_id' => 1, 'download' => 'off', 'no_download' => 0], ['download' => 'both']));
+check('effective_download Schalter', 'off', effective_download(['project_id' => 1, 'download' => 'mp4', 'no_download' => 1], ['download' => 'both']));
+check('access_owner Projekt', 'p:projslug', access_owner(['slug' => 'vidslug', 'password_hash' => null, 'password_version' => 1, 'project_id' => 1], ['slug' => 'projslug', 'password_hash' => 'h', 'password_version' => 4])['key']);
+check('access_owner Projekt: Hash und Version vom Projekt', ['h', 4], (function () {
+    $o = access_owner(['slug' => 'vidslug', 'password_hash' => null, 'password_version' => 1, 'project_id' => 1], ['slug' => 'projslug', 'password_hash' => 'h', 'password_version' => 4]);
+    return [$o['hash'], $o['version']];
+})());
+check('access_owner einzeln', 'vidslug', access_owner(['slug' => 'vidslug', 'password_hash' => 'h', 'password_version' => 2, 'project_id' => null], null)['key']);
+check('access_owner einzeln: Version', 2, access_owner(['slug' => 'vidslug', 'password_hash' => 'h', 'password_version' => 2, 'project_id' => null], null)['version']);
+check('has_access ohne Passwort', true, has_access(['key' => 'x', 'hash' => null, 'version' => 1]));
+check('find_video_by_slug', $vid, find_video_by_slug('vidslug0001')['id']);
+check('find_video_by_slug ungültig', null, find_video_by_slug('../x'));
+check('find_video_by_slug unbekannt', null, find_video_by_slug('unbekannt01'));
+check('find_project_by_slug', $pid, find_project_by_slug('projslug01x')['id']);
+check('find_project_by_slug ungültig', null, find_project_by_slug('A'));
+check('find_video', 'Video', find_video($vid)['title']);
+check('find_video unbekannt', null, find_video(9999));
+check('find_project', 'Projekt', find_project($pid)['title']);
+check('find_version', 2, find_version($versionIds[2])['number']);
+check('find_version unbekannt', null, find_version(9999));
+check('video_is_trashed normal', false, video_is_trashed(find_video($vid)));
+check('video_is_trashed selbst', true, video_is_trashed(['trashed_at' => $ts, 'project_id' => null]));
+check('video_is_trashed einzeln lebt', false, video_is_trashed(find_video($vidSingle)));
+check('video_is_trashed über Projekt', true, video_is_trashed(find_video($vidInTrashedProject)));
+check('current_version nimmt höchste Nummer', 3, current_version($vid)['number']);
+check('current_version ohne Versionen', null, current_version($vidSingle));
+check('video_versions absteigend', [3, 2, 1], array_column(video_versions($vid), 'number'));
+check('version_by_number', $versionIds[2], version_by_number($vid, 2)['id']);
+check('version_by_number unbekannt', null, version_by_number($vid, 7));
+check('offene Kommentare nur aktuelle Version', 2, open_comment_count($versionIds[3]));
+check('Kommentare gesamt', 3, comment_count($versionIds[3]));
+check('Kommentare der alten Version zählen nicht mit', 1, comment_count($versionIds[1]));
+check('version_comments Reihenfolge', ['a', 'c', 'b'], array_column(version_comments($versionIds[3]), 'body'));
+check('version_comments Typen', [true, 1.0], (function () use ($versionIds) {
+    $c = version_comments($versionIds[3]);
+    return [$c[0]['done'], $c[1]['t']];
+})());
+check('thumbnail_url nur bei ready', null, thumbnail_url(find_version($versionIds[1])));
+check('thumbnail_url signiert', true, (function () use ($versionIds) {
+    $u = thumbnail_url(find_version($versionIds[3]));
+    return str_starts_with((string)$u, 'https://vz-fake.b-cdn.net/guid-3/thumbnail.jpg?token=') && str_contains($u, 'expires=');
+})());
+check('count_view zählt pro Version', [1, 0], (function () use ($versionIds) {
+    count_view($versionIds[3]);
+    return [(int)find_version($versionIds[3])['view_count'], (int)find_version($versionIds[2])['view_count']];
+})());
+check('refresh_version_status lässt fertige Version stehen', 'ready', refresh_version_status(find_version($versionIds[3]))['video_status']);
+check('backfill_fps lässt Version ohne ready stehen', 'encoding', backfill_fps(find_version($versionIds[1]))['video_status']);
+check('current_version überspringt Papierkorb', 2, (function () use ($vid) { db_run("UPDATE versions SET trashed_at = '2026-10-31T00:00:00Z' WHERE video_id = :v AND number = 3", [':v' => $vid]); return current_version($vid)['number']; })());
+check('video_versions ohne Papierkorb', [2, 1], array_column(video_versions($vid), 'number'));
+check('version_by_number ohne Papierkorb', null, version_by_number($vid, 3));
 
 // --- weitere Tests hier einfügen ---
 
