@@ -1,6 +1,6 @@
 # Phase 4: Bericht Nachtlauf
 
-**Stand: weiter bei Punkt 5**
+**Stand: weiter bei Punkt 7**
 
 Plan: `2026-10-31-phase4-feedback-plan.md`. Branch `phase4-feedback`, nichts gepusht, nichts deployt.
 
@@ -10,7 +10,13 @@ Plan: `2026-10-31-phase4-feedback-plan.md`. Branch `phase4-feedback`, nichts gep
 | 1 Tippen fokussiert | fertig | siehe git log | e2e: erstes Zeichen landet, Video pausiert, Kürzel/Leertaste/Namensfeld unberührt |
 | 2 Kommentatoren-Farben | fertig | siehe git log | e2e: verschiedene Namen verschieden, gleicher Name gleich; Kontrast Initiale ≥ 5:1 |
 | 3+4 Versionsauswahl mittig, Datum | fertig (ein Commit, gleiche Stelle im Markup) | siehe git log | e2e: über dem Video, mittig, Datum bei aktueller und alter Version, Handy einzeilig. Verschiedene Upload-Daten nicht testbar (beide Versionen entstehen am selben Tag) |
+| 5+6 Erledigt und EDL nur Admin | fertig (ein Commit) | siehe git log | smoke: ohne Login 401, ohne CSRF 401, mit Login 200, Kunde liest done. e2e: Kunde ohne Knopf, mit Markierung, ohne EDL. Admin hakt per Klick ab, EDL-Download mit Markern |
 
 ## Entscheidungen ohne Max
 
 - Punkt 0: Der Browser-Test läuft mit `channel: 'chrome'` (installiertes Google Chrome), weil das Chromium von Playwright kein H.264 abspielt. Eigene Ports 8180/8191, eigene Fake-Bunny-Datei (`FAKE_BUNNY_DB`), damit er nicht mit den Smoke-Tests kollidiert.
+- Punkt 2: Die Farben sind gedämpfte Töne (Schiefer, Oliv, Braun, Pflaume, Petrol, Altrosa, Indigo, Senf), kein Rot. Der Akzent `#E8554E` bleibt der einzige Akzent, wie es die Marke verlangt.
+- Punkt 3: Bei nur einer Version steht dort „Version v1“ ohne Auswahlfeld, daneben das Datum. Der Plan sah nur das Datum vor. Die Versionsnummer hilft dem Kunden, wenn später v2 kommt.
+- Punkt 3: Der Rückweg zum Projekt bleibt oben links in der alten Leiste. Die Leiste erscheint nur noch, wenn es einen Rückweg gibt.
+- Punkt 5: Ohne Login antwortet der Erledigt-Endpunkt mit 401 statt 403, wie alle anderen Admin-Routen (`require_admin()`). Der Filter „Erledigte ausblenden“ bleibt für Kunden.
+- Punkt 6: Der EDL-Knopf steht über der Kommentarliste neben „Erledigte ausblenden“, nicht im Composer.

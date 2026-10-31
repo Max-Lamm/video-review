@@ -294,9 +294,12 @@
             '<div class="comment__body' + (expanded ? '' : ' is-clamped') + '">' + esc(c.body) + '</div>' +
           '</div>' +
           '<div class="comment__actions">' +
-            '<button class="donebtn' + (c.done ? " is-done" : "") + '" data-done="' + c.id + '" title="' +
-              (c.done ? "Als offen markieren" : "Als erledigt markieren") + '">' +
-              (c.done ? "✓ Erledigt" : "✓") + '</button>' +
+            // Abhaken darf nur der Betreiber. Der Kunde sieht nur den Stand.
+            (BOOT.isAdmin
+              ? '<button class="donebtn' + (c.done ? " is-done" : "") + '" data-done="' + c.id + '" title="' +
+                  (c.done ? "Als offen markieren" : "Als erledigt markieren") + '">' +
+                  (c.done ? "✓ Erledigt" : "✓") + '</button>'
+              : (c.done ? '<span class="donemark">✓ Erledigt</span>' : '')) +
             (BOOT.isAdmin ? '<button class="donebtn" data-del="' + c.id + '" title="Kommentar löschen">✕</button>' : '') +
           '</div>' +
         '</article>';

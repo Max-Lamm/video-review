@@ -47,6 +47,8 @@ if (preg_match('#^/api/review/([a-z0-9]{10,32})/comments$#', $path, $m) && $meth
 }
 
 if (preg_match('#^/api/review/([a-z0-9]{10,32})/comments/(\d+)/done$#', $path, $m) && $method === 'POST') {
+    require_admin();
+    require_csrf();
     handle_set_done($m[1], (int)$m[2], read_json_body());
 }
 

@@ -196,9 +196,10 @@ function handle_add_comment(string $slug, array $body): never {
 /**
  * POST /api/review/<slug>/comments/<id>/done
  *
- * Bewusst ohne Login: Kunde und Betreiber haken gemeinsam ab. Die Bindung an
- * die Version in der WHERE-Klausel bleibt, damit eine erratene Kommentar-ID
- * ohne den passenden Slug nichts nützt.
+ * Nur der Betreiber hakt ab (Feedback 2026-10-31, vorher durfte der Kunde
+ * mit). Der Kunde sieht erledigte Kommentare weiter, aber ohne Knopf. Die
+ * Bindung an die Version in der WHERE-Klausel bleibt, damit eine erratene
+ * Kommentar-ID ohne den passenden Slug nichts nützt.
  */
 function handle_set_done(string $slug, int $commentId, array $body): never {
     $r = load_review($slug);

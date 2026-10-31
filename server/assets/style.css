@@ -355,6 +355,7 @@ a.tile:hover .tile__title { color: var(--accent); }
   color: var(--text-light);
   font-size: 0.85rem;
 }
+.filter #count { margin-right: auto; }
 .comments { display: flex; flex-direction: column; gap: 0.6rem; }
 
 .comment {
@@ -450,6 +451,7 @@ a.tile:hover .tile__title { color: var(--accent); }
 }
 .donebtn:hover { color: var(--text-white); }
 .donebtn.is-done { color: var(--text-white); }
+.donemark { font-size: 0.75rem; color: var(--text-light); padding: 0.25rem 0.4rem; white-space: nowrap; }
 
 
 .dialog #edit-pw { margin-top: 0.5rem; }

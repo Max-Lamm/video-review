@@ -206,6 +206,39 @@ test('Punkte 3 und 4: Versionsauswahl mittig, Datum sichtbar', async ({ browser,
   await ctx.close();
 });
 
+test('Punkte 5 und 6: Erledigt und EDL nur für den Admin', async ({ browser, admin, csrf }) => {
+  const v = await createVideo(admin, csrf, { title: 'e2e-admin' });
+  const c1 = await addComment(admin, v.slug, 'Anna', 2, 'offen');
+  const c2 = await addComment(admin, v.slug, 'Anna', 4, 'schon erledigt');
+  eq('API: Kunde darf nicht abhaken', 401,
+    (await api(await browser.newContext(), null, 'POST', `/api/review/${v.slug}/comments/${c2.id}/done`, { done: true })).status);
+  eq('API: Admin ohne CSRF', 401, (await api(admin, null, 'POST', `/api/review/${v.slug}/comments/${c2.id}/done`, { done: true })).status);
+  eq('API: Admin hakt ab', 200, (await api(admin, csrf, 'POST', `/api/review/${v.slug}/comments/${c2.id}/done`, { done: true })).status);
+
+  const ctx = await newContext(browser);
+  const page = await ctx.newPage();
+  await page.goto(`${base}/r/${v.slug}`);
+  await page.waitForSelector('.comment');
+  eq('Kunde: kein Haken-Knopf', 0, await page.locator('[data-done]').count());
+  eq('Kunde: erledigt sichtbar markiert', 1, await page.locator('.comment.is-done .donemark').count());
+  eq('Kunde: kein EDL-Knopf', 0, await page.locator('#edl').count());
+  await ctx.close();
+
+  const apage = await admin.newPage();
+  await apage.goto(`${base}/r/${v.slug}`);
+  await apage.waitForSelector('.comment');
+  eq('Admin: Haken-Knöpfe', 2, await apage.locator('[data-done]').count());
+  await apage.click(`[data-done="${c1.id}"]`);
+  await apage.waitForTimeout(500);
+  const r = await api(admin, null, 'GET', `/api/review/${v.slug}`);
+  check('Admin: Klick hakt ab', r.body.comments.find((c) => c.id === c1.id).done === true);
+  eq('Admin: EDL-Knopf', 1, await apage.locator('#edl').count());
+  const [dl] = await Promise.all([apage.waitForEvent('download'), apage.click('#edl')]);
+  const edl = fs.readFileSync(await dl.path(), 'utf8');
+  check('Admin: EDL enthält die Marker', edl.includes('Anna: offen') && edl.includes('Anna: schon erledigt'));
+  await apage.close();
+});
+
 /* ---------- Start ---------- */
 
 (async () => {

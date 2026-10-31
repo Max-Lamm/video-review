@@ -7,6 +7,7 @@
 /** @var string $download */
 /** @var ?string $backUrl */
 /** @var ?string $backTitle */
+/** @var bool $isAdmin */
 ?>
 <main class="review">
   <div class="review__head">
@@ -77,6 +78,10 @@
     <aside class="review-grid__side">
       <div class="filter">
         <span id="count"></span>
+        <?php if ($isAdmin): ?>
+          <?php /* Nur für den eingeloggten Betreiber, die Route prüft den Login selbst. */ ?>
+          <a class="btn btn--ghost" id="edl" href="/admin/versions/<?= (int)$version['id'] ?>/edl">EDL</a>
+        <?php endif; ?>
         <button class="btn btn--ghost" id="toggle-done"></button>
       </div>
       <div class="comments" id="comments"></div>
