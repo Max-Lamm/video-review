@@ -30,8 +30,8 @@
     </div>
   <?php endif; ?>
 
-  <div class="layout">
-    <div class="layout__main">
+  <div class="review-grid">
+    <div class="review-grid__main">
       <div class="player">
         <video id="player" controls playsinline preload="metadata" controlslist="nodownload"></video>
       </div>
@@ -71,7 +71,7 @@
       </div>
     </div>
 
-    <aside class="layout__side">
+    <aside class="review-grid__side">
       <div class="filter">
         <span id="count"></span>
         <button class="btn btn--ghost" id="toggle-done"></button>

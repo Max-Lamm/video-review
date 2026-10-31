@@ -113,9 +113,9 @@ code {
 a.tile:hover .tile__title { color: var(--accent); }
 .tile--wip { opacity: 0.7; }
 
-/* ---------- Zweispaltiges Layout ---------- */
+/* ---------- Zweispaltiges Player-Raster ---------- */
 
-.layout {
+.review-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(340px, 30%, 460px);
   gap: var(--gap);
@@ -126,10 +126,10 @@ a.tile:hover .tile__title { color: var(--accent); }
      min-content-Wert seines breitesten Kindes und schiebt damit die ganze
      Seite über den Viewport hinaus, sobald ein Kommentar ein langes Wort
      oder eine lange URL enthält. */
-  .layout { grid-template-columns: minmax(0, 1fr); }
+  .review-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (min-width: 901px) {
-  .layout__main { position: sticky; top: 1rem; }
+  .review-grid__main { position: sticky; top: 1rem; }
   .comments {
     max-height: calc(100vh - 12rem);
     overflow-y: auto;
