@@ -674,6 +674,8 @@ a.tile:hover .tile__title { color: var(--accent); }
 .list.is-grid.has-sel .c-check { opacity: 1; }
 .c-thumb__status { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-light); padding: 0 0.5rem; text-align: center; }
 .c-thumb__status.is-error { color: var(--accent); }
+.c-thumb__views { display: inline-flex; align-items: center; gap: 0.3rem; z-index: 1; }
+.list.is-grid .c-thumb .c-thumb__views .icon svg { width: 13px; height: 13px; stroke-width: 1.8; }
 
 /* Projekt: bis zu vier Vorschaubilder im 2×2-Raster. */
 .list.is-grid .c-thumb--quad { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 2px; place-items: stretch; }

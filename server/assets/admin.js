@@ -329,6 +329,11 @@ function videoThumb(c) {
   if (status === 'ready' && c.thumb) cell.append(thumbImg(c.thumb));
   else if (status && STATUS[status]) cell.append(h('span', { class: `c-thumb__status${status === 'failed' ? ' is-error' : ''}` }, STATUS[status]));
   else cell.append(icon('video'));
+  // Aufrufe aller Versionen. Nur hier im Admin, die Kundenseiten zeigen keine Zahlen.
+  if (c.view_count > 0) {
+    cell.append(h('span', { class: 'c-thumb__badge c-thumb__views', title: plural(c.view_count, 'Aufruf', 'Aufrufe') },
+      icon('eye'), String(c.view_count)));
+  }
   return cell;
 }
 

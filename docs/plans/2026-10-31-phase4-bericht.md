@@ -1,6 +1,6 @@
 # Phase 4: Bericht Nachtlauf
 
-**Stand: weiter bei Punkt 11**
+**Stand: weiter bei Punkt 12**
 
 Plan: `2026-10-31-phase4-feedback-plan.md`. Branch `phase4-feedback`, nichts gepusht, nichts deployt.
 
@@ -15,6 +15,7 @@ Plan: `2026-10-31-phase4-feedback-plan.md`. Branch `phase4-feedback`, nichts gep
 | 8 Download pro Video | fertig | siehe git log | unit: alle 20 Kombinationen Projekt × Video, Parser, Migration auf altem Schema. smoke: Override setzen, ungültig 422, Kundenseite zeigt nur Original. e2e: Dialog zeigt „Wie Projekt (…)“, speichert. Migration gegen echte Alt-DB vom main-Code |
 | 9 Aktionen-Menü | fertig | siehe git log | e2e: Rechtsklick, Kopf mit Titel, Pfeiltasten, Escape, Knopf in Kacheln öffnet Dropdown am Knopf, Bearbeiten öffnet Dialog, Klick daneben schließt. Screenshot geprüft |
 | 10 Links-Ansicht | fertig | siehe git log | smoke: ohne Login 401, Projekt, Video mit Projekttitel, Einzelvideo. e2e: Nav aktiv, Schloss, URL, Download, Aufrufe, Kopieren in die Zwischenablage, Sprung ins Projekt. Screenshot geprüft |
+| 11 Besucher-Count auf der Kachel | fertig | siehe git log | e2e: zwei Aufrufe ergeben „2“, ohne Aufrufe kein Badge, Kunden-Projektseite ohne Zähler. Screenshot geprüft |
 
 ## Entscheidungen ohne Max
 
@@ -33,3 +34,4 @@ Plan: `2026-10-31-phase4-feedback-plan.md`. Branch `phase4-feedback`, nichts gep
 - Punkt 8: Die Migration läuft beim ersten Aufruf nach dem Deploy (jede Anfrage prüft die Spalte). Geprüft gegen eine Datenbank, die der Code von `main` angelegt hat: `no_download = 1` wird `off`, sonst `inherit`, Einzelvideos behalten `download`, ein zweiter Start ändert nichts.
 - Punkt 9: Genau wie in Transfer. In der Liste am Desktop bleiben die Symbole beim Hover, dazu öffnet ein Rechtsklick das Menü. In der Kachelansicht und am Handy öffnet der Knopf „Aktionen“ (⋯) das Menü als Dropdown. Vorher hat er nur die Zeile ausgewählt.
 - Punkt 10: Die Links-Ansicht ist eine Liste wie in Transfer, keine Tabelle mit Spalten. Pro Zeile: Titel, Schloss bei Passwort, Ziel (Videos/Projekt), URL, Download, Aufrufe. Aktionen: kopieren, ansehen, bearbeiten. Projektseiten zählen keine Aufrufe, deshalb steht dort keine Zahl.
+- Punkt 11: Das Badge steht nur in der Kachelansicht, denn die Liste zeigt die Aufrufe schon als Spalte. Es nutzt die vorhandene Klasse `.c-thumb__badge` aus `base.css`, ohne `base.css` zu ändern. Projektkacheln bekommen keine Zahl, weil Projektseiten keine Aufrufe zählen.

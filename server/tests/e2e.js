@@ -431,6 +431,31 @@ test('Punkt 10: Ansicht aller Links', async ({ browser, admin, csrf }) => {
   await ctx.close();
 });
 
+test('Punkt 11: Aufrufe auf der Kachel', async ({ browser, admin, csrf }) => {
+  const p = await createProject(admin, csrf, { title: 'e2e-count-proj' });
+  const seen = await createVideo(admin, csrf, { title: 'e2e-count-gesehen', project_id: p.id });
+  await createVideo(admin, csrf, { title: 'e2e-count-neu', project_id: p.id });
+  const ctx = await newContext(browser);
+  const cpage = await ctx.newPage();
+  await cpage.goto(`${base}/r/${seen.slug}`);
+  await cpage.reload();
+  await cpage.goto(`${base}/p/${p.slug}`);
+  eq('Kunden-Projektseite ohne Zähler', 0, await cpage.locator('.c-thumb__views').count());
+  await ctx.close();
+
+  const page = await admin.newPage();
+  await page.goto(`${base}/admin#/projekt/${p.id}`);
+  await page.waitForSelector('.row[data-key^="v:"]');
+  await page.click('#layout button[data-layout="grid"]');
+  const tile = page.locator('.row', { hasText: 'e2e-count-gesehen' });
+  eq('Kachel zeigt 2 Aufrufe', '2', (await tile.locator('.c-thumb__views').textContent()).trim());
+  check('Badge sichtbar', await tile.locator('.c-thumb__views').isVisible());
+  eq('ohne Aufrufe kein Badge', 0, await page.locator('.row', { hasText: 'e2e-count-neu' }).locator('.c-thumb__views').count());
+  await shot(page, 'p11-kacheln');
+  await page.click('#layout button[data-layout="list"]');
+  await page.close();
+});
+
 /* ---------- Start ---------- */
 
 (async () => {
