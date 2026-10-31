@@ -185,9 +185,9 @@ if ($path === '/admin/trash/purge' && $method === 'POST') {
 
 if ($path === '/admin' || $path === '/admin/') {
     if (is_admin()) {
-        render_page(__DIR__ . '/views/admin.php', ['pageTitle' => 'Admin', 'csrf' => csrf_token(), 'adminNav' => true]);
+        render_page(__DIR__ . '/views/admin.php', ['pageTitle' => 'Admin', 'csrf' => csrf_token(), 'adminNav' => true, 'brandLink' => true]);
     } else {
-        render_page(__DIR__ . '/views/login.php', ['pageTitle' => 'Admin-Login']);
+        render_page(__DIR__ . '/views/login.php', ['pageTitle' => 'Admin-Login', 'brandLink' => true]);
     }
 }
 

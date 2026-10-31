@@ -19,11 +19,13 @@ $title = isset($pageTitle) && $pageTitle !== '' ? $pageTitle : 'Video-Review';
 <body<?= !empty($withFooter) ? ' class="pub"' : '' ?>>
 <div class="app">
   <header class="topbar">
-    <a class="brand" href="https://tools.maxlamm.de" aria-label="maxlamm Tools">
+<?php $brandOpen = !empty($brandLink) ? '<a class="brand" href="https://tools.maxlamm.de" aria-label="maxlamm Tools">' : '<span class="brand">';
+      $brandClose = !empty($brandLink) ? '</a>' : '</span>'; ?>
+    <?= $brandOpen ?>
       <img class="brand__mark" src="/assets/logo.png" alt="" width="28" height="28">
       <span class="brand__name">maxlamm</span>
       <span class="brand__app">Review</span>
-    </a>
+    <?= $brandClose ?>
 <?php if (!empty($adminNav)): ?>
     <nav class="top__nav">
       <a href="#/" data-nav="home">Reviews</a>
