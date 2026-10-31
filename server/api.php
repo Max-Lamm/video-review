@@ -2,33 +2,100 @@
 declare(strict_types=1);
 
 /**
- * Öffentliche Endpunkte. Zugang ist der unerratbare Slug. Hat ein Review ein
- * Passwort, braucht jeder Endpunkt zusätzlich eine Freigabe in der Session.
+ * Öffentliche Endpunkte. Zugang ist der unerratbare Slug. Hat ein Video oder
+ * sein Projekt ein Passwort, braucht jeder Endpunkt zusätzlich eine Freigabe
+ * in der Session.
  * Das gilt für alle Endpunkte, nicht nur für die Seite: sonst ließen sich
  * Kommentare oder Video-URLs ohne Passwort direkt über die API holen.
  */
 
-/** POST /api/review/<slug>/unlock */
-function handle_unlock(string $slug, array $body): never {
-    $p = find_project($slug);
-    if (!$p) {
-        json_fail(404, 'Review nicht gefunden');
+/**
+ * Wählt Video und Projekt für einen Slug. Im Papierkorb (selbst oder über das
+ * Projekt) heißt: gibt es nicht. Liefert [video, project] oder null.
+ */
+function public_video(string $slug): ?array {
+    $video = find_video_by_slug($slug);
+    if (!$video || video_is_trashed($video)) {
+        return null;
     }
-    if ($p['password_hash'] === null) {
+    $project = $video['project_id'] === null ? null : find_project((int)$video['project_id']);
+    return [$video, $project];
+}
+
+/**
+ * Die gewählte Version: ohne ?v die aktuelle, sonst genau die Nummer.
+ * Alles, was keine positive Ganzzahl ist, gibt es nicht (null).
+ */
+function selected_version(array $video): ?array {
+    if (!isset($_GET['v'])) {
+        return current_version((int)$video['id']);
+    }
+    $v = $_GET['v'];
+    if (!is_string($v) || !preg_match('/^[1-9][0-9]{0,8}$/', $v)) {
+        return null;
+    }
+    return version_by_number((int)$video['id'], (int)$v);
+}
+
+/**
+ * Video, Projekt und gewählte Version für die Endpunkte unter /api/review/<slug>.
+ * Reihenfolge: 404 für Unbekanntes und Papierkorb, dann 403 ohne Freigabe, dann
+ * 404 für eine unbekannte Version. Wer nicht freigegeben ist, erfährt so
+ * nichts über vorhandene Versionen.
+ */
+function load_review(string $slug): array {
+    $found = public_video($slug);
+    if (!$found) {
+        json_fail(404, 'Video nicht gefunden');
+    }
+    [$video, $project] = $found;
+    if (!has_access(access_owner($video, $project))) {
+        json_fail(403, 'Passwort erforderlich');
+    }
+    $version = selected_version($video);
+    if (!$version) {
+        json_fail(404, 'Version nicht gefunden');
+    }
+    return ['video' => $video, 'project' => $project, 'version' => $version];
+}
+
+/**
+ * Prüft das Passwort gegen den Eigentümer der Freigabe und merkt es in der
+ * Session. Wie beim Admin-Login zählen nur Fehlversuche.
+ */
+function unlock_owner(array $owner, array $body): never {
+    if ($owner['hash'] === null) {
         json_out(['ok' => true]);
     }
-    // Wie beim Admin-Login: nur Fehlversuche zählen.
     if (rate_limit_exceeded('unlock', 10)) {
         json_fail(429, 'Zu viele Fehlversuche. Bitte in einer Stunde erneut versuchen.');
     }
-    if (!password_verify((string)($body['password'] ?? ''), $p['password_hash'])) {
+    if (!password_verify((string)($body['password'] ?? ''), $owner['hash'])) {
         rate_limit_count('unlock');
         json_fail(401, 'Passwort falsch');
     }
     start_session();
     session_regenerate_id(true);
-    $_SESSION['unlocked'][$slug] = (int)$p['password_version'];
+    $_SESSION['unlocked'][$owner['key']] = (int)$owner['version'];
     json_out(['ok' => true]);
+}
+
+/** POST /api/review/<vslug>/unlock. Ein Video im Projekt entsperrt das Projekt. */
+function handle_unlock(string $slug, array $body): never {
+    $found = public_video($slug);
+    if (!$found) {
+        json_fail(404, 'Video nicht gefunden');
+    }
+    unlock_owner(access_owner($found[0], $found[1]), $body);
+}
+
+/** POST /api/project/<pslug>/unlock */
+function handle_project_unlock(string $slug, array $body): never {
+    $project = find_project_by_slug($slug);
+    if (!$project || $project['trashed_at'] !== null) {
+        json_fail(404, 'Projekt nicht gefunden');
+    }
+    unlock_owner(access_owner(['slug' => ''], $project), $body);
 }
 
 /**
@@ -42,24 +109,38 @@ function is_link_preview(string $userAgent): bool {
         || (bool)preg_match('/bot|crawl|spider|preview|facebookexternalhit|whatsapp|slack|telegram|discord|skype|curl|wget/i', $userAgent);
 }
 
-/** GET /api/review/<slug> */
+/**
+ * GET /api/review/<vslug>[?v=N]
+ * Bewusst ohne Projekt-Slug und Projekttitel: ein Einzel-Link verrät das
+ * Projekt nie.
+ */
 function handle_review_get(string $slug): never {
-    $p = load_review($slug);
+    $r = load_review($slug);
+    $video = $r['video'];
+    $current = current_version((int)$video['id']);
     json_out([
-        'project' => [
-            'title'    => $p['title'],
-            'download' => $p['download'],
+        'video' => [
+            'title'    => $video['title'],
+            'version'  => [
+                'number'     => (int)$r['version']['number'],
+                'is_current' => (int)$r['version']['id'] === (int)$current['id'],
+            ],
+            'versions' => array_map(
+                fn(array $v) => ['number' => (int)$v['number'], 'created_at' => $v['created_at']],
+                video_versions((int)$video['id'])
+            ),
+            'download' => effective_download($video, $r['project']),
         ],
-        'comments' => project_comments((int)$p['id']),
+        'comments' => version_comments((int)$r['version']['id']),
     ]);
 }
 
 /**
- * POST /api/review/<slug>/comments
+ * POST /api/review/<slug>/comments?v=N
  * Validierung wortgleich zum alten review_add_comment.
  */
 function handle_add_comment(string $slug, array $body): never {
-    $p = load_review($slug);
+    $r = load_review($slug);
 
     $author = trim((string)($body['author'] ?? ''));
     $text   = trim((string)($body['body'] ?? ''));
@@ -89,10 +170,10 @@ function handle_add_comment(string $slug, array $body): never {
     rate_limit_count('comment');
 
     db_run(
-        'INSERT INTO comments (project_id, author, t, body, created_at)
-         VALUES (:pid, :author, :t, :body, :created)',
+        'INSERT INTO comments (version_id, author, t, body, created_at)
+         VALUES (:vid, :author, :t, :body, :created)',
         [
-            ':pid'     => (int)$p['id'],
+            ':vid'     => (int)$r['version']['id'],
             ':author'  => $author,
             ':t'       => $t,
             ':body'    => $text,
@@ -116,16 +197,16 @@ function handle_add_comment(string $slug, array $body): never {
  * POST /api/review/<slug>/comments/<id>/done
  *
  * Bewusst ohne Login: Kunde und Betreiber haken gemeinsam ab. Die Bindung an
- * das Projekt in der WHERE-Klausel bleibt, damit eine erratene Kommentar-ID
+ * die Version in der WHERE-Klausel bleibt, damit eine erratene Kommentar-ID
  * ohne den passenden Slug nichts nützt.
  */
 function handle_set_done(string $slug, int $commentId, array $body): never {
-    $p = load_review($slug);
+    $r = load_review($slug);
     $done = !empty($body['done']);
 
     db_run(
-        'UPDATE comments SET done = :done WHERE id = :id AND project_id = :pid',
-        [':done' => $done ? 1 : 0, ':id' => $commentId, ':pid' => (int)$p['id']]
+        'UPDATE comments SET done = :done WHERE id = :id AND version_id = :vid',
+        [':done' => $done ? 1 : 0, ':id' => $commentId, ':vid' => (int)$r['version']['id']]
     );
     if (db()->changes() === 0) {
         json_fail(404, 'Kommentar nicht gefunden');
@@ -133,13 +214,13 @@ function handle_set_done(string $slug, int $commentId, array $body): never {
     json_out(['ok' => true, 'id' => $commentId, 'done' => $done]);
 }
 
-/** GET /api/review/<slug>/video-url, frisch signiert. app.js holt sie nach einem 403 von Bunny. */
+/** GET /api/review/<slug>/video-url[?v=N], frisch signiert. app.js holt sie nach einem 403 von Bunny. */
 function handle_video_url(string $slug): never {
-    $p = refresh_video_status(load_review($slug));
-    if ($p['video_status'] !== 'ready') {
+    $ver = refresh_version_status(load_review($slug)['version']);
+    if ($ver['video_status'] !== 'ready') {
         json_fail(409, 'Das Video ist noch nicht fertig.');
     }
-    json_out(['url' => bunny_signed_playlist($p['bunny_guid']), 'ttl' => (int)config()['VIDEO_URL_TTL']]);
+    json_out(['url' => bunny_signed_playlist($ver['bunny_guid']), 'ttl' => (int)config()['VIDEO_URL_TTL']]);
 }
 
 /**
@@ -160,36 +241,40 @@ function download_choice(string $mode, ?string $param): ?string {
 /**
  * GET /api/review/<slug>/download
  *
- * Der Browser navigiert hierher, deshalb Hinweisseiten statt JSON. Bei Erfolg
- * eine Weiterleitung auf eine signierte Bunny-URL, die 10 Minuten gilt. Die
+ * Immer die aktuelle Version, ein Parameter v wird ignoriert. Der Browser
+ * navigiert hierher, deshalb Hinweisseiten statt JSON. Bei Erfolg eine
+ * Weiterleitung auf eine signierte Bunny-URL, die 10 Minuten gilt. Die
  * Datei läuft nicht über diesen Server und nicht durch den Arbeitsspeicher
  * des Browsers.
  */
 function handle_download(string $slug): never {
-    $p = find_project($slug);
-    if (!$p) {
-        render_notice('Review nicht gefunden', 'Der Link ist ungültig oder das Review wurde gelöscht.', 404);
+    $found = public_video($slug);
+    if (!$found) {
+        render_notice('Video nicht gefunden', 'Der Link ist ungültig oder das Video wurde gelöscht.', 404);
     }
-    if (!has_review_access($p)) {
-        render_notice('Passwort erforderlich', 'Bitte öffne zuerst den Review-Link und gib das Passwort ein.', 403);
+    [$video, $project] = $found;
+    if (!has_access(access_owner($video, $project))) {
+        render_notice('Passwort erforderlich', 'Bitte öffne zuerst den Link und gib das Passwort ein.', 403);
     }
-    if ($p['download'] === 'off') {
-        render_notice('Download nicht freigegeben', 'Für dieses Review ist kein Download vorgesehen.', 404);
+    $mode = effective_download($video, $project);
+    if ($mode === 'off') {
+        render_notice('Download nicht freigegeben', 'Für dieses Video ist kein Download vorgesehen.', 404);
     }
-    $choice = download_choice($p['download'], isset($_GET['file']) ? (string)$_GET['file'] : null);
+    $choice = download_choice($mode, isset($_GET['file']) ? (string)$_GET['file'] : null);
     if ($choice === null) {
-        render_notice('Bitte eine Datei wählen', 'Öffne den Review-Link und wähle unter „Download" MP4 oder Original.', 400);
+        render_notice('Bitte eine Datei wählen', 'Öffne den Link und wähle unter „Download" MP4 oder Original.', 400);
     }
-    $p = refresh_video_status($p);
-    if ($p['video_status'] !== 'ready') {
+    $ver = current_version((int)$video['id']);
+    $ver = $ver === null ? null : refresh_version_status($ver);
+    if ($ver === null || $ver['video_status'] !== 'ready') {
         render_notice('Noch nicht bereit', 'Das Video wird noch verarbeitet. Bitte versuche es später erneut.', 409);
     }
 
     $file = 'original';
-    $ext  = $p['original_ext'];
+    $ext  = $ver['original_ext'];
     if ($choice === 'mp4') {
         try {
-            $info = bunny_video_info($p['bunny_guid']);
+            $info = bunny_video_info($ver['bunny_guid']);
         } catch (BunnyError $e) {
             render_notice('Download gerade nicht möglich', 'Bitte versuche es in ein paar Minuten erneut.', 502);
         }
@@ -200,7 +285,36 @@ function handle_download(string $slug): never {
         $ext  = '.mp4';
     }
 
-    $name = download_filename($p['title'], $ext);
-    header('Location: ' . bunny_signed_file($p['bunny_guid'], $file, 600, $name), true, 302);
+    $name = download_filename($video['title'], $ext);
+    header('Location: ' . bunny_signed_file($ver['bunny_guid'], $file, 600, $name), true, 302);
     exit;
+}
+
+/**
+ * Kacheln der Kunden-Projektseite, neueste aktuelle Version zuerst. Ohne
+ * fertige aktuelle Version gibt es keine Vorschau und keinen Link ('ready'
+ * false), die Kachel zeigt dann „in Arbeit".
+ */
+function project_tiles(array $project): array {
+    $tiles = [];
+    foreach (db_all(
+        'SELECT * FROM videos WHERE project_id = :p AND trashed_at IS NULL',
+        [':p' => (int)$project['id']]
+    ) as $video) {
+        $ver = current_version((int)$video['id']);
+        $ver = $ver === null ? null : refresh_version_status($ver);
+        $ready = $ver !== null && $ver['video_status'] === 'ready';
+        $tiles[] = [
+            'id'         => (int)$video['id'],
+            'slug'       => $video['slug'],
+            'title'      => $video['title'],
+            'ready'      => $ready,
+            'number'     => $ver === null ? 1 : (int)$ver['number'],
+            'comments'   => $ver === null ? 0 : comment_count((int)$ver['id']),
+            'thumb'      => $ver === null ? null : thumbnail_url($ver),
+            'created_at' => $ver === null ? null : $ver['created_at'],
+        ];
+    }
+    usort($tiles, fn(array $a, array $b) => strcmp((string)$b['created_at'], (string)$a['created_at']) ?: $b['id'] <=> $a['id']);
+    return $tiles;
 }

@@ -1,11 +1,34 @@
 <?php
 /** @var string $slug */
-/** @var array $project */
+/** @var string $videoTitle */
+/** @var array $version */
+/** @var bool $isCurrent */
+/** @var array $versions */
+/** @var string $download */
+/** @var ?string $backUrl */
+/** @var ?string $backTitle */
 ?>
 <main class="review">
   <div class="review__head">
-    <h1 class="page-title"><?= e($project['title']) ?></h1>
+    <h1 class="page-title"><?= e($videoTitle) ?></h1>
   </div>
+
+  <?php if ($backUrl !== null || count($versions) > 1): ?>
+    <div class="review__bar">
+      <?php if ($backUrl !== null): ?>
+        <a class="review__back" href="<?= e($backUrl) ?>">← <?= e($backTitle) ?></a>
+      <?php endif; ?>
+      <?php if (count($versions) > 1): ?>
+        <select id="version-select" class="review__version" aria-label="Version">
+          <?php foreach ($versions as $i => $v): ?>
+            <option value="<?= $i === 0 ? '' : '?v=' . (int)$v['number'] ?>"<?= (int)$v['number'] === (int)$version['number'] ? ' selected' : '' ?>>
+              Version v<?= (int)$v['number'] ?><?= $i === 0 ? ' (aktuell)' : '' ?>
+            </option>
+          <?php endforeach; ?>
+        </select>
+      <?php endif; ?>
+    </div>
+  <?php endif; ?>
 
   <div class="layout">
     <div class="layout__main">
@@ -24,7 +47,7 @@
           <span class="timechip" id="chip" hidden></span>
           <span class="composer__as" id="as" hidden>als <strong id="as-name"></strong> · <button type="button" class="linkbtn" id="as-edit">ändern</button></span>
           <span class="composer__sent" id="sent" aria-live="polite"></span>
-          <?php if ($project['download'] === 'both'): ?>
+          <?php if ($download === 'both'): ?>
             <div class="dlmenu composer__dl">
               <button type="button" class="btn btn--quiet" id="dl-toggle" aria-haspopup="true" aria-expanded="false">Download ▾</button>
               <div class="dlmenu__list" id="dl-list" hidden>
@@ -32,9 +55,9 @@
                 <a href="/api/review/<?= e($slug) ?>/download?file=original">Original</a>
               </div>
             </div>
-          <?php elseif ($project['download'] !== 'off'): ?>
+          <?php elseif ($download !== 'off'): ?>
             <a class="btn btn--quiet composer__dl" href="/api/review/<?= e($slug) ?>/download">
-              <?= $project['download'] === 'original' ? 'Original herunterladen' : 'Video herunterladen' ?>
+              <?= $download === 'original' ? 'Original herunterladen' : 'Video herunterladen' ?>
             </a>
           <?php endif; ?>
         </div>
@@ -60,6 +83,8 @@
 
 <script type="application/json" id="boot"><?= json_encode([
     'slug'     => $slug,
+    'version'  => (int)$version['number'],
+    'backUrl'  => $backUrl,
     'videoUrl' => $videoUrl,
     'videoTtl' => $videoTtl,
     'isAdmin'  => (bool)$isAdmin,

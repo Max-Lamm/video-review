@@ -88,16 +88,15 @@ echo "Alte Routen sind weg"
 check "Upload starten"     404 "$(code -X POST -H "$J" -d '{"filename":"x.mp4","size":100}' "$BASE/admin/uploads")"
 check "Chunk hochladen"    404 "$(code -X POST --data-binary 'x' "$BASE/admin/uploads/aaaaaaaaaaaaaaaa/chunks/0")"
 
-# --- Kundenseite: aktiv ab Task 5 (WITH_PUBLIC=1) ---
-if [[ -n "${WITH_PUBLIC:-}" ]]; then
-  echo
-  echo "Öffentliche API"
-  check "unbekannter Slug"    404 "$(code "$BASE/r/zzzzzzzzzzzzzzzz")"
-  check "Review unbekannt"    404 "$(code "$BASE/api/review/zzzzzzzzzzzzzzzz")"
-  check "Kommentar auf unbekanntes Review" \
-        404 "$(code -X POST -H "$J" -d '{"author":"a","body":"b"}' "$BASE/api/review/zzzzzzzzzzzzzzzz/comments")"
-fi
-# --- Ende Kundenseite ---
+echo
+echo "Öffentliche API"
+check "unbekannter Slug"    404 "$(code "$BASE/r/zzzzzzzzzzzzzzzz")"
+check "Review unbekannt"    404 "$(code "$BASE/api/review/zzzzzzzzzzzzzzzz")"
+check "Projekt unbekannt"   404 "$(code "$BASE/p/zzzzzzzzzzzzzzzz")"
+check "Projekt-Video unbekannt" 404 "$(code "$BASE/p/zzzzzzzzzzzzzzzz/yyyyyyyyyyyyyyyy")"
+check "Kommentar auf unbekanntes Video" \
+      404 "$(code -X POST -H "$J" -d '{"author":"a","body":"b"}' "$BASE/api/review/zzzzzzzzzzzzzzzz/comments")"
+check "Unlock unbekanntes Projekt" 404 "$(code -X POST -H "$J" -d '{"password":"x"}' "$BASE/api/project/zzzzzzzzzzzzzzzz/unlock")"
 
 if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
   JAR="$(mktemp)"
@@ -383,241 +382,268 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     check "Papierkorb leeren löscht die Version bei Bunny" 2 "$(($(curl -s "$FAKE_BUNNY/_fake/deleted" | jfield deleted) - DEL0))"
     check "Projekt gelöscht" 404 "$(auth_code "$BASE/admin/projects/$TPID")"
 
-    # --- Kundenseite: aktiv ab Task 5 (WITH_PUBLIC=1) ---
-    # Die alten Abschnitte unten laufen noch gegen die Ein-Video-API und sind
-    # bis Task 5 nicht angepasst. Task 5 schreibt sie auf Videos, Versionen und
-    # die Routen /r/ und /p/ um und entfernt den Schalter.
-    if [[ -n "${WITH_PUBLIC:-}" ]]; then
-      # nach Task 5: Papierkorb auf den Kunden-Routen
-      echo
-      echo "Papierkorb auf der Kundenseite"
-      SLUG1B="$(vfield "$VID1" video.slug)"
-      post_code /admin/trash "$(ti video "$VID1")" > /dev/null
-      check "Video im Papierkorb: /r/<slug> 404" 404 "$(code "$BASE/r/$SLUG1B")"
-      post_code /admin/trash/restore "$(ti video "$VID1")" > /dev/null
-      post_code /admin/trash "$(ti project "$PID")" > /dev/null
-      check "Projekt im Papierkorb: /p/<slug> 404" 404 "$(code "$BASE/p/$PSLUG")"
-      post_code /admin/trash/restore "$(ti project "$PID")" > /dev/null
+    # --- Kundenseite ---
+    UA='Mozilla/5.0 (Macintosh) Smoke'
+    redirect() { curl -s -o /dev/null -w '%{redirect_url}' "$@"; }
+    body() { curl -s "$@"; }
+    # vcount <video-id> <nummer>: Aufrufe einer Version aus dem Admin
+    vcount() {
+      auth_body "$BASE/admin/videos/$1" | php -r '$d = json_decode(stream_get_contents(STDIN), true);
+        foreach ($d["versions"] ?? [] as $v) { if ((string)$v["number"] === $argv[1]) { echo $v["view_count"]; } }' "$2"
+    }
+    # Ein Video mit zwei fertigen Versionen und einer in Arbeit: v1 ready, v2 ready, v3 uploading.
+    ready_version() { auth_code -X POST "$BASE/admin/versions/$1/uploaded" > /dev/null; fake_status "$2" '{"status":4,"framerate":25}'; }
 
-      echo
-      echo "Passwortschutz"
-      P4="$(create_project '{"title":"smoke-pw","download":"mp4","password":"geheim-123"}')"
-      ID4="$(echo "$P4" | jfield id)"
-      SLUG4="$(echo "$P4" | jfield slug)"
-      GUID4="$(echo "$P4" | jfield upload.guid)"
-      check "Liste zeigt Passwort" true "$(project_field "$ID4" has_password)"
-      check "Seite fragt nach Passwort" 1 "$(curl -s "$BASE/r/$SLUG4" | grep -c '<h1>Passwort erforderlich')"
-      curl -s -o /dev/null -A 'Mozilla/5.0 (Macintosh) Smoke' "$BASE/r/$SLUG4"
-      check "Passwortseite zählt nicht" 0 "$(project_field "$ID4" view_count)"
-      check "Kommentare lesen ohne Passwort" 403 "$(code "$BASE/api/review/$SLUG4")"
-      check "Kommentar schreiben ohne Passwort" 403 \
-        "$(code -X POST -H 'Content-Type: application/json' -d '{"author":"a","body":"b"}' "$BASE/api/review/$SLUG4/comments")"
-      check "Erledigt setzen ohne Passwort" 403 \
-        "$(code -X POST -H 'Content-Type: application/json' -d '{"done":true}' "$BASE/api/review/$SLUG4/comments/1/done")"
-      check "falsches Passwort" 401 \
-        "$(code -X POST -H 'Content-Type: application/json' -d '{"password":"falsch"}' "$BASE/api/review/$SLUG4/unlock")"
-      CJAR="$(mktemp)"
-      check "richtiges Passwort" 200 "$(curl -s -o /dev/null -w '%{http_code}' -c "$CJAR" -b "$CJAR" \
-        -X POST -H 'Content-Type: application/json' -d '{"password":"geheim-123"}' "$BASE/api/review/$SLUG4/unlock")"
-      check "Kommentare lesen mit Freigabe" 200 "$(curl -s -o /dev/null -w '%{http_code}' -b "$CJAR" "$BASE/api/review/$SLUG4")"
-      check "Admin braucht kein Passwort" 200 "$(auth_code "$BASE/api/review/$SLUG4")"
-      check "Review ohne Passwort ist offen" 200 "$(code "$BASE/api/review/$SLUG1")"
-      check "Video-URL ohne Passwort" 403 "$(code "$BASE/api/review/$SLUG4/video-url")"
-      check "Download ohne Passwort" 403 "$(code "$BASE/api/review/$SLUG4/download")"
-      # --- weitere Passwort-Tests hier einfügen ---
-      rm -f "$CJAR"
-      auth_code -X POST "$BASE/admin/projects/$ID4/delete" > /dev/null
+    echo
+    echo "Projekt-Video mit Versionen"
+    post /admin/projects '{"title":"smoke-kunde","download":"both"}'
+    KPID="$(echo "$RBODY" | jfield id)"
+    KPSLUG="$(echo "$RBODY" | jfield slug)"
+    post /admin/videos "{\"title\":\"smoke-kv\",\"filename\":\"a.mp4\",\"project_id\":$KPID}"
+    KVID="$(echo "$RBODY" | jfield id)"
+    KVSLUG="$(echo "$RBODY" | jfield slug)"
+    KVER1="$(echo "$RBODY" | jfield version_id)"
+    KGUID1="$(echo "$RBODY" | jfield upload.guid)"
+    check "Video in Verarbeitung: Link zeigt Verarbeitung" 1 "$(body "$BASE/r/$KVSLUG" | grep -c 'wird verarbeitet')"
+    check "Verarbeitung: Projektseite zeigt in Arbeit" 1 "$(body "$BASE/p/$KPSLUG" | grep -c 'in Arbeit')"
+    check "Verarbeitung: Kachel ohne Link" 0 "$(body "$BASE/p/$KPSLUG" | grep -c "/p/$KPSLUG/$KVSLUG")"
+    ready_version "$KVER1" "$KGUID1"
+    post "/admin/videos/$KVID/versions" '{"filename":"b.mov"}'
+    KVER2="$(echo "$RBODY" | jfield version_id)"
+    KGUID2="$(echo "$RBODY" | jfield upload.guid)"
+    ready_version "$KVER2" "$KGUID2"
+    fake_status "$KGUID2" '{"hasMP4Fallback":true,"availableResolutions":"360p,720p,1080p"}'
 
-      echo
-      echo "Wiedergabe"
-      P5="$(create_project '{"title":"smoke-play","download":"off"}')"
-      ID5="$(echo "$P5" | jfield id)"
-      SLUG5="$(echo "$P5" | jfield slug)"
-      GUID5="$(echo "$P5" | jfield upload.guid)"
-      auth_code -X POST "$BASE/admin/projects/$ID5/uploaded" > /dev/null
-      check "Video-URL vor Encoding" 409 "$(code "$BASE/api/review/$SLUG5/video-url")"
-      check "Seite während Encoding" 1 "$(curl -s "$BASE/r/$SLUG5" | grep -c 'wird verarbeitet')"
-      curl -s -o /dev/null -A 'Mozilla/5.0 (Macintosh) Smoke' "$BASE/r/$SLUG5"
-      check "Verarbeitungsseite zählt nicht" 0 "$(project_field "$ID5" view_count)"
-      fake_status "$GUID5" '{"status":4}'
-      # Kein Admin-Aufruf dazwischen: die Kundenseite muss den Status selbst holen.
-      check "Seite nach Encoding enthält Playlist" 1 "$(curl -s "$BASE/r/$SLUG5" | grep -c 'bcdn_token=HS256-')"
-      VURL="$(curl -s "$BASE/api/review/$SLUG5/video-url" | jfield url)"
-      check "Video-URL mit Verzeichnis-Token" 1 "$(echo "$VURL" | grep -c "token_path=%2F$GUID5%2F")"
-      check "Video-URL zeigt auf Playlist" 1 "$(echo "$VURL" | grep -c "/$GUID5/playlist.m3u8$")"
-      # Safari meldet keinen 403, die Seite erneuert deshalb vor dem Ablauf und braucht die Gültigkeit.
-      check "Video-URL mit Gültigkeit" 21600 "$(curl -s "$BASE/api/review/$SLUG5/video-url" | jfield ttl)"
-      check "Seite mit Gültigkeit" 1 "$(curl -s "$BASE/r/$SLUG5" | grep -c '"videoTtl":21600')"
+    check "Video-Link nach Verarbeitung" 200 "$(code "$BASE/r/$KVSLUG")"
+    check "Projektseite" 200 "$(code "$BASE/p/$KPSLUG")"
+    check "Projekt-Video-Route" 200 "$(code "$BASE/p/$KPSLUG/$KVSLUG")"
+    SINGLESLUG="$(vfield "$VID1" video.slug)"
+    check "Video fremdes Projekt" 404 "$(code "$BASE/p/$KPSLUG/$SINGLESLUG")"
+    check "Projekt unbekannt" 404 "$(code "$BASE/p/zzzzzzzzzzzzzzzz")"
+    check "Projekt-Slug als Video" 404 "$(code "$BASE/r/$KPSLUG")"
+    check "Video-Slug als Projekt" 404 "$(code "$BASE/p/$KVSLUG")"
+    check "Einzel-Link verrät kein Projekt: Seite" 0 "$(body "$BASE/r/$KVSLUG" | grep -c "$KPSLUG")"
+    check "Einzel-Link verrät kein Projekt: API" 0 "$(body "$BASE/api/review/$KVSLUG" | grep -c "$KPSLUG")"
+    check "Einzel-Link verrät kein Projekt: Titel" 0 "$(body "$BASE/r/$KVSLUG" | grep -c 'smoke-kunde')"
+    check "Einzel-Link verrät kein Projekt: API-Titel" 0 "$(body "$BASE/api/review/$KVSLUG" | grep -c 'smoke-kunde')"
+    check "Einzel-Link ohne Rückweg" 0 "$(body "$BASE/r/$KVSLUG" | grep -c 'review__back')"
+    check "Rückweg über die Projekt-Route" 1 "$(body "$BASE/p/$KPSLUG/$KVSLUG" | grep -c "review__back\" href=\"/p/$KPSLUG\">← smoke-kunde")"
+    check "Rückweg im BOOT" 1 "$(body "$BASE/p/$KPSLUG/$KVSLUG" | grep -c "\"backUrl\":\"\\\\/p\\\\/$KPSLUG\"")"
+    check "Einzel-Link: backUrl null" 1 "$(body "$BASE/r/$KVSLUG" | grep -c '"backUrl":null')"
 
-      P6="$(create_project '{"title":"smoke-fail","download":"off"}')"
-      ID6="$(echo "$P6" | jfield id)"
-      SLUG6="$(echo "$P6" | jfield slug)"
-      GUID6="$(echo "$P6" | jfield upload.guid)"
-      auth_code -X POST "$BASE/admin/projects/$ID6/uploaded" > /dev/null
-      fake_status "$GUID6" '{"status":5}'
-      check "Seite bei Encoding-Fehler" 1 "$(curl -s "$BASE/r/$SLUG6" | grep -c '<h1>Video nicht verfügbar')"
-      auth_code -X POST "$BASE/admin/projects/$ID6/delete" > /dev/null
+    echo
+    echo "Projektseite"
+    PAGE="$(body "$BASE/p/$KPSLUG")"
+    check "Titel" 1 "$(echo "$PAGE" | grep -c '<h1 class="page-title">smoke-kunde</h1>')"
+    check "Anzahl und Datum" 1 "$(echo "$PAGE" | grep -c '1 Video · zuletzt aktualisiert [0-9][0-9]\.[0-9][0-9]\.20[0-9][0-9]')"
+    check "Kachel verlinkt auf Projekt-Video" 1 "$(echo "$PAGE" | grep -c "href=\"/p/$KPSLUG/$KVSLUG\"")"
+    check "Kachel mit Vorschaubild" 1 "$(echo "$PAGE" | grep -c 'thumbnail.jpg')"
+    check "Kachel mit Version ab v2" 1 "$(echo "$PAGE" | grep -c 'tile__ver">v2<')"
+    check "Kachel mit Kommentarzahl" 1 "$(echo "$PAGE" | grep -c '0 Kommentare')"
+    check "Projektseite ohne Skript" 0 "$(echo "$PAGE" | grep -c '<script')"
+    check "Projektseite zählt nicht" 0 "$(vcount "$KVID" 2)"
+    curl -s -o /dev/null -A "$UA" "$BASE/p/$KPSLUG"
+    check "Projektseite zählt nicht, auch mit Browser" 0 "$(vcount "$KVID" 2)"
 
-      echo
-      echo "Download"
-      redirect() { curl -s -o /dev/null -w '%{redirect_url}' "$@"; }
-      fake_status "$GUID1" '{"status":4,"hasMP4Fallback":true,"availableResolutions":"360p,720p,1080p,2160p"}'
-      check "MP4 leitet weiter" 302 "$(code "$BASE/api/review/$SLUG1/download")"
-      check "MP4 höchstens 1080p" 1 "$(redirect "$BASE/api/review/$SLUG1/download" | grep -c "/$GUID1/play_1080p.mp4?token=HS256-")"
-      check "MP4 mit Dateiname" 1 "$(redirect "$BASE/api/review/$SLUG1/download" | grep -c '&dl=smoke-1.mp4&expires=')"
-      fake_status "$GUID1" '{"hasMP4Fallback":false}'
-      check "MP4 noch nicht erzeugt" 409 "$(code "$BASE/api/review/$SLUG1/download")"
-      update_project "$ID1" '{"title":"smoke-1","download":"original","start_tc":"01:00:00:00","password_action":"keep"}' > /dev/null
-      check "Original leitet weiter" 1 "$(redirect "$BASE/api/review/$SLUG1/download" | grep -c "/$GUID1/original?token=HS256-")"
-      check "Original mit Endung der Datei" 1 "$(redirect "$BASE/api/review/$SLUG1/download" | grep -c '&dl=smoke-1.mov&expires=')"
-      check "Download aus" 404 "$(code "$BASE/api/review/$SLUG5/download")"
-      check "Seite zeigt Download-Link" 1 "$(curl -s "$BASE/r/$SLUG1" | grep -c "/api/review/$SLUG1/download")"
-      check "Seite ohne Download-Link" 0 "$(curl -s "$BASE/r/$SLUG5" | grep -c "/download")"
-      check "Original ignoriert Auswahl" 1 "$(redirect "$BASE/api/review/$SLUG1/download?file=mp4" | grep -c "/$GUID1/original?token=HS256-")"
-      update_project "$ID1" '{"title":"smoke-1","download":"both","start_tc":"01:00:00:00","password_action":"keep"}' > /dev/null
-      check "Download-Option beides gespeichert" both "$(project_field "$ID1" download)"
-      fake_status "$GUID1" '{"status":4,"hasMP4Fallback":true,"availableResolutions":"360p,720p,1080p"}'
-      check "Beides ohne Auswahl" 400 "$(code "$BASE/api/review/$SLUG1/download")"
-      check "Beides mit ungültiger Auswahl" 400 "$(code "$BASE/api/review/$SLUG1/download?file=alles")"
-      check "Beides MP4" 1 "$(redirect "$BASE/api/review/$SLUG1/download?file=mp4" | grep -c "/$GUID1/play_1080p.mp4?token=HS256-")"
-      check "Beides Original" 1 "$(redirect "$BASE/api/review/$SLUG1/download?file=original" | grep -c "/$GUID1/original?token=HS256-")"
-      check "Seite zeigt beide Links" 2 "$(curl -s "$BASE/r/$SLUG1" | grep -c "/api/review/$SLUG1/download?file=")"
-      check "CSS mit Version" 1 "$(curl -s "$BASE/r/$SLUG1" | grep -c 'href="/assets/style.css?v=[0-9]*"')"
-      check "Script mit Version" 1 "$(curl -s "$BASE/r/$SLUG1" | grep -c 'src="/assets/app.js?v=[0-9]*"')"
+    echo
+    echo "Versionen auf der Kundenseite"
+    check "Aktuelle Version" 2 "$(body "$BASE/api/review/$KVSLUG" | jfield video.version.number)"
+    check "Aktuelle Version: is_current" true "$(body "$BASE/api/review/$KVSLUG" | jfield video.version.is_current)"
+    check "Versionsliste" "[2,1]" "$(body "$BASE/api/review/$KVSLUG" | php -r '$d = json_decode(stream_get_contents(STDIN), true);
+      echo json_encode(array_map(fn($v) => $v["number"], $d["video"]["versions"]));')"
+    check "Alte Version erreichbar" 200 "$(code "$BASE/api/review/$KVSLUG?v=1")"
+    check "Alte Version: is_current" false "$(body "$BASE/api/review/$KVSLUG?v=1" | jfield video.version.is_current)"
+    check "Unbekannte Version" 404 "$(code "$BASE/api/review/$KVSLUG?v=9")"
+    check "Version keine Zahl" 404 "$(code "$BASE/api/review/$KVSLUG?v=abc")"
+    check "Version null" 404 "$(code "$BASE/api/review/$KVSLUG?v=0")"
+    check "Version leer" 404 "$(code "$BASE/api/review/$KVSLUG?v=")"
+    check "Seite alte Version" 200 "$(code "$BASE/r/$KVSLUG?v=1")"
+    check "Seite unbekannte Version" 404 "$(code "$BASE/r/$KVSLUG?v=9")"
+    check "Seite Version keine Zahl" 404 "$(code "$BASE/p/$KPSLUG/$KVSLUG?v=x")"
+    check "Versionsmenü" 2 "$(body "$BASE/r/$KVSLUG" | grep -c '<option')"
+    check "Versionsmenü: aktuell" 1 "$(body "$BASE/r/$KVSLUG" | grep -c 'Version v2 (aktuell)')"
+    check "Versionsmenü: alte Version gewählt" 1 "$(body "$BASE/r/$KVSLUG?v=1" | grep -c 'value="?v=1" selected')"
+    check "BOOT mit Version" 1 "$(body "$BASE/r/$KVSLUG?v=1" | grep -c '"version":1')"
+    check "Alte Version: Video-URL" 1 "$(body "$BASE/api/review/$KVSLUG/video-url?v=1" | jfield url | grep -c "/$KGUID1/playlist.m3u8")"
+    check "Neue Version: Video-URL" 1 "$(body "$BASE/api/review/$KVSLUG/video-url" | jfield url | grep -c "/$KGUID2/playlist.m3u8")"
 
-      echo
-      echo "Framerate"
-      P7="$(create_project '{"title":"smoke-fps","download":"off"}')"
-      ID7="$(echo "$P7" | jfield id)"
-      GUID7="$(echo "$P7" | jfield upload.guid)"
-      auth_code -X POST "$BASE/admin/projects/$ID7/uploaded" > /dev/null
-      fake_status "$GUID7" '{"status":4,"framerate":23.976}'
-      check "fps beim Wechsel auf ready" 23.976 "$(project_field "$ID7" fps)"
-      check "Start-TC Standard" 01:00:00:00 "$(project_field "$ID7" start_tc)"
+    # Kommentare hängen an der gewählten Version
+    CJ='Content-Type: application/json'
+    check "Kommentar auf alter Version" 201 "$(code -X POST -H "$CJ" -d '{"author":"Anna","body":"alt","t":5.48}' "$BASE/api/review/$KVSLUG/comments?v=1")"
+    check "Kommentar auf aktueller Version" 201 "$(code -X POST -H "$CJ" -d '{"author":"Anna","body":"neu"}' "$BASE/api/review/$KVSLUG/comments")"
+    check "Kommentar auf unbekannter Version" 404 "$(code -X POST -H "$CJ" -d '{"author":"a","body":"b"}' "$BASE/api/review/$KVSLUG/comments?v=9")"
+    check "Kommentare alte Version" 1 "$(body "$BASE/api/review/$KVSLUG?v=1" | php -r '$d = json_decode(stream_get_contents(STDIN), true); echo count($d["comments"]);')"
+    check "Kommentare alte Version: Text" alt "$(body "$BASE/api/review/$KVSLUG?v=1" | jfield comments.0.body)"
+    check "Kommentare aktuelle Version" neu "$(body "$BASE/api/review/$KVSLUG" | jfield comments.0.body)"
+    OLDC="$(body "$BASE/api/review/$KVSLUG?v=1" | jfield comments.0.id)"
+    check "Erledigt auf falscher Version" 404 "$(code -X POST -H "$CJ" -d '{"done":true}' "$BASE/api/review/$KVSLUG/comments/$OLDC/done")"
+    check "Erledigt auf der richtigen Version" 200 "$(code -X POST -H "$CJ" -d '{"done":true}' "$BASE/api/review/$KVSLUG/comments/$OLDC/done?v=1")"
+    check "Kachel zählt nur die aktuelle Version" 1 "$(body "$BASE/p/$KPSLUG" | grep -c '1 Kommentar<')"
+    EDL="$(auth_body "$BASE/admin/versions/$KVER1/edl")"
+    check "EDL der alten Version: Marker" 1 "$(echo "$EDL" | grep -c '|M:Anna: alt |')"
+    check "EDL der alten Version: Mikrozeit" 1 "$(echo "$EDL" | grep -c '^001  001      V     C        01:00:05:12 01:00:05:13 01:00:05:12 01:00:05:13$')"
+    check "EDL der neuen Version: ohne alten Marker" 0 "$(auth_body "$BASE/admin/versions/$KVER2/edl" | grep -c 'M:Anna: alt')"
 
-      # Review aus Phase 1: schon ready, Bunny lieferte damals keine Framerate.
-      P8="$(create_project '{"title":"smoke-fps-alt","download":"off"}')"
-      ID8="$(echo "$P8" | jfield id)"
-      GUID8="$(echo "$P8" | jfield upload.guid)"
-      auth_code -X POST "$BASE/admin/projects/$ID8/uploaded" > /dev/null
-      fake_status "$GUID8" '{"status":4,"framerate":0}'
-      check "fps fehlt bei Bunny" "" "$(project_field "$ID8" fps)"
-      fake_status "$GUID8" '{"framerate":25}'
-      check "fps nachgeholt" 25 "$(project_field "$ID8" fps)"
-      auth_code -X POST "$BASE/admin/projects/$ID7/delete" > /dev/null
-      auth_code -X POST "$BASE/admin/projects/$ID8/delete" > /dev/null
+    echo
+    echo "Aufrufe"
+    check "curl zählt nicht" 0 "$(vcount "$KVID" 2)"
+    curl -s -o /dev/null -A "$UA" "$BASE/r/$KVSLUG"
+    check "Kundenaufruf zählt auf die aktuelle Version" 1 "$(vcount "$KVID" 2)"
+    check "Alte Version bleibt bei 0" 0 "$(vcount "$KVID" 1)"
+    curl -s -o /dev/null -A "$UA" "$BASE/r/$KVSLUG?v=1"
+    check "Aufruf alter Version zählt dort" 1 "$(vcount "$KVID" 1)"
+    curl -s -o /dev/null -A "$UA" "$BASE/p/$KPSLUG/$KVSLUG"
+    check "Projekt-Video-Route zählt" 2 "$(vcount "$KVID" 2)"
+    curl -s -o /dev/null -b "$JAR" -A "$UA" "$BASE/r/$KVSLUG"
+    check "Admin-Aufruf zählt nicht" 2 "$(vcount "$KVID" 2)"
+    curl -s -o /dev/null -A 'WhatsApp/2.23.20.0 A' "$BASE/r/$KVSLUG"
+    check "Link-Vorschau zählt nicht" 2 "$(vcount "$KVID" 2)"
+    curl -s -o /dev/null -I -A "$UA" "$BASE/r/$KVSLUG"
+    check "HEAD zählt nicht" 2 "$(vcount "$KVID" 2)"
+    check "zuletzt geöffnet gesetzt" 1 "$(auth_body "$BASE/admin/videos/$KVID" | jfield video.last_viewed_at | grep -c '^20..-..-..T')"
 
-      echo
-      echo "Aufrufe"
-      UA='Mozilla/5.0 (Macintosh) Smoke'
-      # Die Abschnitte davor rufen /r/$SLUG5 mehrfach mit curl auf. curl zählt nicht.
-      check "curl zählt nicht" 0 "$(project_field "$ID5" view_count)"
-      curl -s -o /dev/null -A "$UA" "$BASE/r/$SLUG5"
-      check "Kundenaufruf zählt" 1 "$(project_field "$ID5" view_count)"
-      check "zuletzt geöffnet gesetzt" 1 "$(project_field "$ID5" last_viewed_at | grep -c '^20..-..-..T')"
-      curl -s -o /dev/null -b "$JAR" -A "$UA" "$BASE/r/$SLUG5"
-      check "Admin-Aufruf zählt nicht" 1 "$(project_field "$ID5" view_count)"
-      curl -s -o /dev/null -A 'WhatsApp/2.23.20.0 A' "$BASE/r/$SLUG5"
-      check "Link-Vorschau zählt nicht" 1 "$(project_field "$ID5" view_count)"
-      curl -s -o /dev/null -I -A "$UA" "$BASE/r/$SLUG5"
-      check "HEAD zählt nicht" 1 "$(project_field "$ID5" view_count)"
+    echo
+    echo "Download"
+    check "Download beides ohne Auswahl" 400 "$(code "$BASE/api/review/$KVSLUG/download")"
+    check "Download beides ungültig" 400 "$(code "$BASE/api/review/$KVSLUG/download?file=alles")"
+    check "Download Original: aktuelle Version" 1 "$(redirect "$BASE/api/review/$KVSLUG/download?file=original" | grep -c "/$KGUID2/original?token=HS256-")"
+    check "Download Original: Endung der Datei" 1 "$(redirect "$BASE/api/review/$KVSLUG/download?file=original" | grep -c '&dl=smoke-kv.mov&expires=')"
+    check "Download ignoriert alte Version" 1 "$(redirect "$BASE/api/review/$KVSLUG/download?file=original&v=1" | grep -c "/$KGUID2/original?token=HS256-")"
+    check "Download MP4 höchstens 1080p" 1 "$(redirect "$BASE/api/review/$KVSLUG/download?file=mp4" | grep -c "/$KGUID2/play_1080p.mp4?token=HS256-")"
+    check "Download MP4 mit Dateiname" 1 "$(redirect "$BASE/api/review/$KVSLUG/download?file=mp4" | grep -c '&dl=smoke-kv.mp4&expires=')"
+    fake_status "$KGUID2" '{"hasMP4Fallback":false}'
+    check "MP4 noch nicht erzeugt" 409 "$(code "$BASE/api/review/$KVSLUG/download?file=mp4")"
+    fake_status "$KGUID2" '{"hasMP4Fallback":true}'
+    check "Seite zeigt beide Links" 2 "$(body "$BASE/r/$KVSLUG" | grep -c "/api/review/$KVSLUG/download?file=")"
+    check "Alte Version ohne Download" 0 "$(body "$BASE/r/$KVSLUG?v=1" | grep -c "/download")"
+    check "Download aus pro Video" 200 "$(post_code "/admin/videos/$KVID" '{"title":"smoke-kv","no_download":true}')"
+    check "Download aus: 404" 404 "$(code "$BASE/api/review/$KVSLUG/download?file=mp4")"
+    check "Download aus: kein Link" 0 "$(body "$BASE/r/$KVSLUG" | grep -c "/download")"
+    post "/admin/videos/$KVID" '{"title":"smoke-kv","no_download":false}'
+    check "CSS mit Version" 1 "$(body "$BASE/r/$KVSLUG" | grep -c 'href="/assets/style.css?v=[0-9]*"')"
+    check "Script mit Version" 1 "$(body "$BASE/r/$KVSLUG" | grep -c 'src="/assets/app.js?v=[0-9]*"')"
 
-      echo
-      echo "Bearbeiten"
-      P10="$(create_project '{"title":"smoke-edit","download":"off","password":"alt-123"}')"
-      ID10="$(echo "$P10" | jfield id)"
-      SLUG10="$(echo "$P10" | jfield slug)"
-      GUID10="$(echo "$P10" | jfield upload.guid)"
-      auth_code -X POST "$BASE/admin/projects/$ID10/uploaded" > /dev/null
-      fake_status "$GUID10" '{"status":4,"framerate":25}'
-      check "fps für Bearbeiten" 25 "$(project_field "$ID10" fps)"
-      EJAR="$(mktemp)"
-      unlock10() { curl -s -o /dev/null -w '%{http_code}' -c "$EJAR" -b "$EJAR" \
-        -X POST -H 'Content-Type: application/json' -d "{\"password\":\"$1\"}" "$BASE/api/review/$SLUG10/unlock"; }
-      review10() { curl -s -o /dev/null -w '%{http_code}' -b "$EJAR" "$BASE/api/review/$SLUG10"; }
-      check "Freigabe mit altem Passwort" 200 "$(unlock10 alt-123)"
+    echo
+    echo "Einzelnes Video: Download und Verarbeitung"
+    SLUG1="$(vfield "$VID1" video.slug)"
+    fake_status "$GUID1" '{"status":4,"hasMP4Fallback":true,"availableResolutions":"360p,720p,1080p,2160p"}'
+    check "Einzelnes Video lädt" 200 "$(code "$BASE/r/$SLUG1")"
+    check "Einzelnes Video: Download wie am Video (original)" 1 "$(redirect "$BASE/api/review/$SLUG1/download" | grep -c "/$GUID1/original?token=HS256-")"
+    check "Original ignoriert Auswahl" 1 "$(redirect "$BASE/api/review/$SLUG1/download?file=mp4" | grep -c "/$GUID1/original?token=HS256-")"
+    check "Einzelnes Video ohne Menü bei einer Version" 0 "$(body "$BASE/r/$SLUG1" | grep -c '<option')"
+    check "Seite zeigt Download-Link" 1 "$(body "$BASE/r/$SLUG1" | grep -c "/api/review/$SLUG1/download\"")"
 
-      update_project "$ID10" '{"title":"x","download":"off","start_tc":"00:59:58:00","password_action":"keep"}' > /dev/null
-      check "Ohne Start-TC gespeichert" 200 "$(update_project "$ID10" '{"title":"smoke-edit","download":"off","password_action":"keep"}')"
-      check "Ohne Start-TC bleibt der Wert" 00:59:58:00 "$(project_field "$ID10" start_tc)"
-      check "Titel leer" 422 "$(update_project "$ID10" '{"title":"","download":"off","start_tc":"01:00:00:00","password_action":"keep"}')"
-      check "Download ungültig" 422 "$(update_project "$ID10" '{"title":"x","download":"alles","start_tc":"01:00:00:00","password_action":"keep"}')"
-      check "Start-TC falsches Format" 422 "$(update_project "$ID10" '{"title":"x","download":"off","start_tc":"1:00:00:00","password_action":"keep"}')"
-      check "Start-TC Frames zu groß" 422 "$(update_project "$ID10" '{"title":"x","download":"off","start_tc":"01:00:00:25","password_action":"keep"}')"
-      check "neues Passwort leer" 422 "$(update_project "$ID10" '{"title":"x","download":"off","start_tc":"01:00:00:00","password_action":"set","password":""}')"
-      check "Passwort-Aktion unbekannt" 422 "$(update_project "$ID10" '{"title":"x","download":"off","start_tc":"01:00:00:00","password_action":"egal"}')"
-      check "fps von Bunny nicht änderbar" 422 "$(update_project "$ID10" '{"title":"x","download":"off","start_tc":"01:00:00:00","password_action":"keep","fps":30}')"
-      check "nach Fehlern unverändert" smoke-edit "$(project_field "$ID10" title)"
+    # Eine neue Version in Arbeit ersetzt die Seite des Links durch die Verarbeitungsseite
+    post "/admin/videos/$KVID/versions" '{"filename":"c.mp4"}'
+    check "Neue Version angelegt" 3 "$(echo "$RBODY" | jfield number)"
+    check "Link zeigt Verarbeitung bei neuer Version" 1 "$(body "$BASE/r/$KVSLUG" | grep -c 'wird verarbeitet')"
+    check "Projekt-Route zeigt Verarbeitung" 1 "$(body "$BASE/p/$KPSLUG/$KVSLUG" | grep -c 'wird verarbeitet')"
+    check "Verarbeitungsseite zählt nicht" 2 "$(curl -s -o /dev/null -A "$UA" "$BASE/r/$KVSLUG"; vcount "$KVID" 2)"
+    check "Video-URL der neuen Version vor Encoding" 409 "$(code "$BASE/api/review/$KVSLUG/video-url")"
+    check "Alte Version bleibt abspielbar" 200 "$(code "$BASE/r/$KVSLUG?v=2")"
+    check "Projektseite: Kachel in Arbeit" 1 "$(body "$BASE/p/$KPSLUG" | grep -c 'in Arbeit')"
+    check "Download wartet auf die neue Version" 409 "$(code "$BASE/api/review/$KVSLUG/download?file=original")"
+    ready_version "$(echo "$RBODY" | jfield version_id)" "$(echo "$RBODY" | jfield upload.guid)"
+    check "Neue Version fertig: Link zeigt den Player" 200 "$(code "$BASE/r/$KVSLUG")"
+    check "Neue Version fertig: Download greift" 302 "$(code "$BASE/api/review/$KVSLUG/download?file=original")"
 
-      check "Behalten ändert Felder" 200 "$(update_project "$ID10" '{"title":"smoke-edit-2","download":"mp4","start_tc":"00:59:50:00","password_action":"keep"}')"
-      check "Titel gespeichert" smoke-edit-2 "$(project_field "$ID10" title)"
-      check "Download gespeichert" mp4 "$(project_field "$ID10" download)"
-      check "Start-TC gespeichert" 00:59:50:00 "$(project_field "$ID10" start_tc)"
-      check "Freigabe bleibt bei Behalten" 200 "$(review10)"
+    echo
+    echo "Wiedergabe"
+    check "Seite alter Version enthält Playlist" 1 "$(body "$BASE/r/$KVSLUG?v=2" | grep -c 'bcdn_token=HS256-')"
+    check "Video-URL mit Verzeichnis-Token" 1 "$(body "$BASE/api/review/$KVSLUG/video-url?v=2" | jfield url | grep -c "token_path=%2F$KGUID2%2F")"
+    check "Video-URL mit Gültigkeit" 21600 "$(body "$BASE/api/review/$KVSLUG/video-url?v=2" | jfield ttl)"
+    check "Seite mit Gültigkeit" 1 "$(body "$BASE/r/$KVSLUG?v=2" | grep -c '"videoTtl":21600')"
 
-      check "Passwort neu setzen" 200 "$(update_project "$ID10" '{"title":"smoke-edit-2","download":"mp4","start_tc":"00:59:50:00","password_action":"set","password":"neu-456"}')"
-      check "alte Freigabe nach Änderung" 403 "$(review10)"
-      check "altes Passwort gilt nicht" 401 "$(unlock10 alt-123)"
-      check "neues Passwort gilt" 200 "$(unlock10 neu-456)"
-      check "Freigabe mit neuem Passwort" 200 "$(review10)"
+    echo
+    post /admin/videos '{"title":"smoke-fail","filename":"a.mp4","project_id":null,"download":"off"}'
+    FAILSLUG="$(echo "$RBODY" | jfield slug)"
+    auth_code -X POST "$BASE/admin/versions/$(echo "$RBODY" | jfield version_id)/uploaded" > /dev/null
+    fake_status "$(echo "$RBODY" | jfield upload.guid)" '{"status":5}'
+    check "Seite bei Encoding-Fehler" 1 "$(body "$BASE/r/$FAILSLUG" | grep -c '<h1 class="page-title">Video nicht verfügbar')"
 
-      check "Passwort entfernen" 200 "$(update_project "$ID10" '{"title":"smoke-edit-2","download":"mp4","start_tc":"00:59:50:00","password_action":"remove"}')"
-      check "Liste ohne Passwort" false "$(project_field "$ID10" has_password)"
-      check "Review ohne Passwort offen" 200 "$(code "$BASE/api/review/$SLUG10")"
-      check "alte Download-Route ist weg" 404 "$(auth_code -X POST -H 'Content-Type: application/json' -d '{"download":"off"}' "$BASE/admin/projects/$ID10/download")"
-      rm -f "$EJAR"
+    echo
+    echo "Framerate"
+    check "fps beim Wechsel auf ready" 25 "$(auth_body "$BASE/admin/videos/$KVID" | php -r '$d = json_decode(stream_get_contents(STDIN), true);
+      foreach ($d["versions"] as $v) { if ($v["number"] === 2) echo $v["fps"]; }')"
 
-      P11="$(create_project '{"title":"smoke-fps-hand","download":"off"}')"
-      ID11="$(echo "$P11" | jfield id)"
-      GUID11="$(echo "$P11" | jfield upload.guid)"
-      auth_code -X POST "$BASE/admin/projects/$ID11/uploaded" > /dev/null
-      fake_status "$GUID11" '{"status":4,"framerate":0}'
-      check "fps fehlt" "" "$(project_field "$ID11" fps)"
-      check "fps ungültig" 422 "$(update_project "$ID11" '{"title":"smoke-fps-hand","download":"off","start_tc":"01:00:00:00","password_action":"keep","fps":0}')"
-      check "fps von Hand" 200 "$(update_project "$ID11" '{"title":"smoke-fps-hand","download":"off","start_tc":"01:00:00:00","password_action":"keep","fps":"29.97"}')"
-      check "fps gespeichert" 29.97 "$(project_field "$ID11" fps)"
-      check "fps danach fest" 422 "$(update_project "$ID11" '{"title":"smoke-fps-hand","download":"off","start_tc":"01:00:00:00","password_action":"keep","fps":25}')"
-      auth_code -X POST "$BASE/admin/projects/$ID10/delete" > /dev/null
-      auth_code -X POST "$BASE/admin/projects/$ID11/delete" > /dev/null
+    echo
+    echo "Passwortschutz im Projekt"
+    check "Projekt ohne Passwort ist offen" 200 "$(code "$BASE/api/review/$KVSLUG?v=2")"
+    check "Passwort setzen" 200 "$(post_code "/admin/projects/$KPID" '{"title":"smoke-kunde","download":"both","password_action":"set","password":"geheim-123"}')"
+    check "Einzel-Link fragt Projekt-Passwort" 1 "$(body "$BASE/r/$KVSLUG" | grep -c '<h1 class="page-title">Passwort erforderlich')"
+    check "Einzel-Link: Formular zeigt auf das Video" 1 "$(body "$BASE/r/$KVSLUG" | grep -c "data-url=\"/api/review/$KVSLUG/unlock\"")"
+    check "Einzel-Link: Passwortseite verrät kein Projekt" 0 "$(body "$BASE/r/$KVSLUG" | grep -c "$KPSLUG")"
+    check "Projektseite fragt Passwort" 1 "$(body "$BASE/p/$KPSLUG" | grep -c "data-url=\"/api/project/$KPSLUG/unlock\"")"
+    check "Projektseite ohne Passwort: keine Kachel" 0 "$(body "$BASE/p/$KPSLUG" | grep -c 'class="tiles"')"
+    check "Projekt-Video-Route fragt Passwort" 1 "$(body "$BASE/p/$KPSLUG/$KVSLUG" | grep -c '<h1 class="page-title">Passwort erforderlich')"
+    curl -s -o /dev/null -A "$UA" "$BASE/r/$KVSLUG"
+    check "Passwortseite zählt nicht" 2 "$(vcount "$KVID" 2)"
+    check "Kommentare lesen ohne Passwort" 403 "$(code "$BASE/api/review/$KVSLUG")"
+    check "Kommentar schreiben ohne Passwort" 403 "$(code -X POST -H "$CJ" -d '{"author":"a","body":"b"}' "$BASE/api/review/$KVSLUG/comments")"
+    check "Erledigt setzen ohne Passwort" 403 "$(code -X POST -H "$CJ" -d '{"done":true}' "$BASE/api/review/$KVSLUG/comments/1/done")"
+    check "Video-URL ohne Passwort" 403 "$(code "$BASE/api/review/$KVSLUG/video-url")"
+    check "Download ohne Passwort" 403 "$(code "$BASE/api/review/$KVSLUG/download?file=mp4")"
+    check "falsches Passwort (Video)" 401 "$(code -X POST -H "$CJ" -d '{"password":"falsch"}' "$BASE/api/review/$KVSLUG/unlock")"
+    check "falsches Passwort (Projekt)" 401 "$(code -X POST -H "$CJ" -d '{"password":"falsch"}' "$BASE/api/project/$KPSLUG/unlock")"
+    check "Unlock unbekanntes Projekt" 404 "$(code -X POST -H "$CJ" -d '{"password":"x"}' "$BASE/api/project/zzzzzzzzzzzzzzzz/unlock")"
+    check "Unlock unbekanntes Video" 404 "$(code -X POST -H "$CJ" -d '{"password":"x"}' "$BASE/api/review/zzzzzzzzzzzzzzzz/unlock")"
+    check "Admin braucht kein Passwort" 200 "$(auth_code "$BASE/api/review/$KVSLUG?v=2")"
+    check "Admin sieht den Einzel-Link" 200 "$(auth_code "$BASE/r/$KVSLUG?v=2")"
 
-      echo
-      echo "EDL"
-      P12="$(create_project '{"title":"Spot Ä \"30s\"","download":"off"}')"
-      ID12="$(echo "$P12" | jfield id)"
-      SLUG12="$(echo "$P12" | jfield slug)"
-      GUID12="$(echo "$P12" | jfield upload.guid)"
-      auth_code -X POST "$BASE/admin/projects/$ID12/uploaded" > /dev/null
-      fake_status "$GUID12" '{"status":4,"framerate":25}'
-      check "fps für EDL" 25 "$(project_field "$ID12" fps)"
-      curl -s -o /dev/null -X POST -H 'Content-Type: application/json' \
-        -d '{"author":"Anna","body":"Logo früher","t":5.48}' "$BASE/api/review/$SLUG12/comments"
-      curl -s -o /dev/null -X POST -H 'Content-Type: application/json' \
-        -d '{"author":"Anna","body":"Allgemein lauter"}' "$BASE/api/review/$SLUG12/comments"
-      EDL="$(auth_body "$BASE/admin/projects/$ID12/edl")"
-      check "EDL-Status" 200 "$(auth_code "$BASE/admin/projects/$ID12/edl")"
-      check "EDL Kopf" 1 "$(echo "$EDL" | grep -c '^FCM: NON-DROP FRAME$')"
-      check "EDL Event" 1 "$(echo "$EDL" | grep -c '^001  001      V     C        01:00:05:12 01:00:05:13 01:00:05:12 01:00:05:13$')"
-      check "EDL Marker" 1 "$(echo "$EDL" | grep -c '^ |C:ResolveColorRed |M:Anna: Logo früher |D:1$')"
-      check "Kommentar ohne Zeit fehlt" 0 "$(echo "$EDL" | grep -c 'Allgemein')"
-      check "EDL als Datei" 1 "$(curl -s -D - -o /dev/null -b "$JAR" "$BASE/admin/projects/$ID12/edl" | tr -d '\r' | grep -c '^Content-Disposition: attachment; filename="Spot Ae 30s.edl"$')"
+    CJAR="$(mktemp)"
+    check "Projekt-Passwort entsperrt" 200 "$(curl -s -o /dev/null -w '%{http_code}' -c "$CJAR" -b "$CJAR" -X POST -H "$CJ" -d '{"password":"geheim-123"}' "$BASE/api/project/$KPSLUG/unlock")"
+    check "Projekt-Passwort entsperrt Einzel-Link" 200 "$(curl -s -o /dev/null -w '%{http_code}' -b "$CJAR" "$BASE/api/review/$KVSLUG?v=2")"
+    check "Projektseite mit Freigabe" 1 "$(curl -s -b "$CJAR" "$BASE/p/$KPSLUG" | grep -c 'class="tiles"')"
+    check "Einzel-Seite mit Freigabe" 200 "$(curl -s -o /dev/null -w '%{http_code}' -b "$CJAR" "$BASE/r/$KVSLUG?v=2")"
+    check "Download mit Freigabe" 302 "$(curl -s -o /dev/null -w '%{http_code}' -b "$CJAR" "$BASE/api/review/$KVSLUG/download?file=original")"
+    DJAR="$(mktemp)"
+    check "Video-Unlock entsperrt das Projekt" 200 "$(curl -s -o /dev/null -w '%{http_code}' -c "$DJAR" -b "$DJAR" -X POST -H "$CJ" -d '{"password":"geheim-123"}' "$BASE/api/review/$KVSLUG/unlock")"
+    check "Video-Unlock: Projektseite offen" 1 "$(curl -s -b "$DJAR" "$BASE/p/$KPSLUG" | grep -c 'class="tiles"')"
+    check "Passwort ändern: alte Freigabe endet" 200 "$(post_code "/admin/projects/$KPID" '{"title":"smoke-kunde","download":"both","password_action":"set","password":"neu-456"}')"
+    check "alte Freigabe nach Änderung" 403 "$(curl -s -o /dev/null -w '%{http_code}' -b "$CJAR" "$BASE/api/review/$KVSLUG?v=2")"
+    check "altes Passwort gilt nicht" 401 "$(code -X POST -H "$CJ" -d '{"password":"geheim-123"}' "$BASE/api/project/$KPSLUG/unlock")"
+    check "neues Passwort gilt" 200 "$(curl -s -o /dev/null -w '%{http_code}' -c "$CJAR" -b "$CJAR" -X POST -H "$CJ" -d '{"password":"neu-456"}' "$BASE/api/project/$KPSLUG/unlock")"
+    check "Passwort entfernen" 200 "$(post_code "/admin/projects/$KPID" '{"title":"smoke-kunde","download":"both","password_action":"remove"}')"
+    check "Ohne Passwort wieder offen" 200 "$(code "$BASE/api/review/$KVSLUG?v=2")"
+    rm -f "$CJAR" "$DJAR"
 
-      P13="$(create_project '{"title":"smoke-edl-ohne-fps","download":"off"}')"
-      ID13="$(echo "$P13" | jfield id)"
-      GUID13="$(echo "$P13" | jfield upload.guid)"
-      auth_code -X POST "$BASE/admin/projects/$ID13/uploaded" > /dev/null
-      fake_status "$GUID13" '{"status":4,"framerate":0}'
-      project_field "$ID13" fps > /dev/null
-      check "EDL ohne fps" 409 "$(auth_code "$BASE/admin/projects/$ID13/edl")"
-      check "EDL unbekanntes Projekt" 404 "$(auth_code "$BASE/admin/projects/999999/edl")"
-      auth_code -X POST "$BASE/admin/projects/$ID12/delete" > /dev/null
-      auth_code -X POST "$BASE/admin/projects/$ID13/delete" > /dev/null
+    echo
+    echo "Einzelnes Video mit Passwort"
+    post /admin/videos '{"title":"smoke-solo-pw","filename":"a.mp4","project_id":null,"download":"off","password":"solo-123"}'
+    SOLOSLUG="$(echo "$RBODY" | jfield slug)"
+    SOLOGUID="$(echo "$RBODY" | jfield upload.guid)"
+    ready_version "$(echo "$RBODY" | jfield version_id)" "$SOLOGUID"
+    check "Einzelnes Video fragt Passwort" 1 "$(body "$BASE/r/$SOLOSLUG" | grep -c '<h1 class="page-title">Passwort erforderlich')"
+    SJAR="$(mktemp)"
+    check "Einzelnes Video: Passwort" 200 "$(curl -s -o /dev/null -w '%{http_code}' -c "$SJAR" -b "$SJAR" -X POST -H "$CJ" -d '{"password":"solo-123"}' "$BASE/api/review/$SOLOSLUG/unlock")"
+    check "Einzelnes Video: offen mit Freigabe" 200 "$(curl -s -o /dev/null -w '%{http_code}' -b "$SJAR" "$BASE/r/$SOLOSLUG")"
+    rm -f "$SJAR"
 
-      # --- weitere angemeldete Tests hier einfügen ---
-
-      auth_code -X POST "$BASE/admin/projects/$ID1/delete" > /dev/null   # aufräumen
-      auth_code -X POST "$BASE/admin/projects/$ID5/delete" > /dev/null
-
-    fi
+    echo
+    echo "Papierkorb auf der Kundenseite"
+    check "Vor dem Löschen erreichbar" 200 "$(code "$BASE/r/$KVSLUG")"
+    post_code /admin/trash "$(ti video "$KVID")" > /dev/null
+    check "Video im Papierkorb: /r/<slug> 404" 404 "$(code "$BASE/r/$KVSLUG")"
+    check "Video im Papierkorb: Projekt-Route 404" 404 "$(code "$BASE/p/$KPSLUG/$KVSLUG")"
+    check "Video im Papierkorb: API 404" 404 "$(code "$BASE/api/review/$KVSLUG")"
+    check "Video im Papierkorb: Download 404" 404 "$(code "$BASE/api/review/$KVSLUG/download?file=mp4")"
+    check "Video im Papierkorb: Unlock 404" 404 "$(code -X POST -H "$CJ" -d '{"password":"x"}' "$BASE/api/review/$KVSLUG/unlock")"
+    check "Video im Papierkorb: nicht auf der Projektseite" 0 "$(body "$BASE/p/$KPSLUG" | grep -c "$KVSLUG")"
+    post_code /admin/trash/restore "$(ti video "$KVID")" > /dev/null
+    check "Wiederhergestellt: /r/<slug>" 200 "$(code -A "$UA" "$BASE/r/$KVSLUG?v=2")"
+    post_code /admin/trash "$(ti project "$KPID")" > /dev/null
+    check "Projekt im Papierkorb: /p/<slug> 404" 404 "$(code "$BASE/p/$KPSLUG")"
+    check "Projekt im Papierkorb: Video 404" 404 "$(code "$BASE/r/$KVSLUG")"
+    check "Projekt im Papierkorb: Projekt-Route 404" 404 "$(code "$BASE/p/$KPSLUG/$KVSLUG")"
+    check "Projekt im Papierkorb: API 404" 404 "$(code "$BASE/api/review/$KVSLUG")"
+    check "Projekt im Papierkorb: Unlock 404" 404 "$(code -X POST -H "$CJ" -d '{"password":"x"}' "$BASE/api/project/$KPSLUG/unlock")"
+    post_code /admin/trash/restore "$(ti project "$KPID")" > /dev/null
+    check "Projekt zurück: /p/<slug>" 200 "$(code "$BASE/p/$KPSLUG")"
+    # Version im Papierkorb
+    post_code /admin/trash "$(ti version "$KVER1")" > /dev/null
+    check "Version im Papierkorb: 404" 404 "$(code "$BASE/api/review/$KVSLUG?v=1")"
+    check "Version im Papierkorb: Seite 404" 404 "$(code "$BASE/r/$KVSLUG?v=1")"
+    check "Version im Papierkorb: nicht im Menü" 0 "$(body "$BASE/r/$KVSLUG?v=2" | grep -c 'value="?v=1"')"
     # --- Ende Kundenseite ---
   fi
 else

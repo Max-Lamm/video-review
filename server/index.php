@@ -54,6 +54,10 @@ if (preg_match('#^/api/review/([a-z0-9]{10,32})/unlock$#', $path, $m) && $method
     handle_unlock($m[1], read_json_body());
 }
 
+if (preg_match('#^/api/project/([a-z0-9]{10,32})/unlock$#', $path, $m) && $method === 'POST') {
+    handle_project_unlock($m[1], read_json_body());
+}
+
 if (preg_match('#^/api/review/([a-z0-9]{10,32})/video-url$#', $path, $m) && $method === 'GET') {
     handle_video_url($m[1]);
 }
@@ -187,41 +191,18 @@ if ($path === '/admin' || $path === '/admin/') {
     }
 }
 
+// Einzel-Link: ohne Rückweg und ohne Projekt im HTML.
 if (preg_match('#^/r/([a-z0-9]{10,32})$#', $path, $m)) {
-    $project = find_project($m[1]);
-    if (!$project) {
-        render_notice('Review nicht gefunden', 'Der Link ist ungültig oder das Review wurde gelöscht.', 404);
-    }
-    if (!has_review_access($project)) {
-        render_page(__DIR__ . '/views/unlock.php', ['pageTitle' => 'Passwort erforderlich', 'slug' => $m[1], 'withFooter' => true]);
-    }
-    $project = refresh_video_status($project);
-    if ($project['video_status'] === 'failed') {
-        render_notice(
-            'Video nicht verfügbar',
-            'Beim Verarbeiten des Videos ist ein Fehler aufgetreten. Bitte melde dich bei ' . config()['BRAND_NAME'] . '.',
-            503
-        );
-    }
-    if ($project['video_status'] !== 'ready') {
-        render_page(__DIR__ . '/views/processing.php', ['pageTitle' => $project['title'], 'project' => $project]);
-    }
-    // Nur die fertige Kundenseite zählt. Passwort- und Verarbeitungsseite
-    // enden schon oben, der Betreiber, Link-Vorschauen und HEAD zählen nicht.
-    if ($method === 'GET' && !is_admin() && !is_link_preview((string)($_SERVER['HTTP_USER_AGENT'] ?? ''))) {
-        count_view((int)$project['id']);
-    }
-    render_page(__DIR__ . '/views/review.php', [
-        'pageTitle' => $project['title'],
-        'slug'      => $m[1],
-        'project'   => $project,
-        'videoUrl'  => bunny_signed_playlist($project['bunny_guid']),
-        'videoTtl'  => (int)config()['VIDEO_URL_TTL'],
-        // Der Betreiber sieht im Review zusätzlich Löschen-Knöpfe an den
-        // Kommentaren, so wie im Original.
-        'isAdmin'   => is_admin(),
-        'csrf'      => is_admin() ? csrf_token() : null,
-    ]);
+    render_player($m[1], null);
+}
+
+// Projekt-Link und ein Video darin. Nur die zweite Route kennt den Rückweg.
+if (preg_match('#^/p/([a-z0-9]{10,32})$#', $path, $m)) {
+    render_project($m[1]);
+}
+
+if (preg_match('#^/p/([a-z0-9]{10,32})/([a-z0-9]{10,32})$#', $path, $m)) {
+    render_player($m[2], $m[1]);
 }
 
 if ($path === '/' || $path === '') {
@@ -233,6 +214,96 @@ if ($path === '/' || $path === '') {
 }
 
 render_notice('Seite nicht gefunden', 'Diese Adresse gibt es hier nicht.', 404);
+
+/* ---------- Kundenseiten ---------- */
+
+function render_not_found(): never {
+    render_notice('Nicht gefunden', 'Der Link ist ungültig oder der Inhalt wurde gelöscht.', 404);
+}
+
+function render_unlock(string $unlockUrl): never {
+    render_page(__DIR__ . '/views/unlock.php', [
+        'pageTitle' => 'Passwort erforderlich', 'unlockUrl' => $unlockUrl, 'withFooter' => true,
+    ]);
+}
+
+/**
+ * Player für /r/<vslug> und /p/<pslug>/<vslug>. $projectSlug ist nur bei der
+ * zweiten Route gesetzt und muss zum Video passen. Nur sie bekommt den
+ * Rückweg mit dem Projekttitel, der Einzel-Link zeigt das Projekt nie.
+ */
+function render_player(string $vslug, ?string $projectSlug): never {
+    $found = public_video($vslug);
+    if (!$found) {
+        render_not_found();
+    }
+    [$video, $project] = $found;
+    if ($projectSlug !== null && ($project === null || $project['slug'] !== $projectSlug)) {
+        render_not_found();
+    }
+    if (!has_access(access_owner($video, $project))) {
+        render_unlock('/api/review/' . $vslug . '/unlock');
+    }
+    $version = selected_version($video);
+    if (!$version) {
+        render_not_found();
+    }
+    $version = refresh_version_status($version);
+    if ($version['video_status'] === 'failed') {
+        render_notice(
+            'Video nicht verfügbar',
+            'Beim Verarbeiten des Videos ist ein Fehler aufgetreten. Bitte melde dich bei ' . config()['BRAND_NAME'] . '.',
+            503
+        );
+    }
+    if ($version['video_status'] !== 'ready') {
+        render_page(__DIR__ . '/views/processing.php', ['pageTitle' => $video['title'], 'videoTitle' => $video['title']]);
+    }
+    // Nur die fertige Kundenseite zählt. Passwort- und Verarbeitungsseite
+    // enden schon oben, der Betreiber, Link-Vorschauen und HEAD zählen nicht.
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && !is_admin() && !is_link_preview((string)($_SERVER['HTTP_USER_AGENT'] ?? ''))) {
+        count_view((int)$version['id']);
+    }
+    $current = current_version((int)$video['id']);
+    $isCurrent = (int)$version['id'] === (int)$current['id'];
+    render_page(__DIR__ . '/views/review.php', [
+        'pageTitle' => $video['title'],
+        'slug'      => $vslug,
+        'videoTitle' => $video['title'],
+        'version'   => $version,
+        'isCurrent' => $isCurrent,
+        'versions'  => video_versions((int)$video['id']),
+        // Der Download gilt nur für die aktuelle Version.
+        'download'  => $isCurrent ? effective_download($video, $project) : 'off',
+        'backUrl'   => $projectSlug !== null ? '/p/' . $projectSlug : null,
+        'backTitle' => $projectSlug !== null ? $project['title'] : null,
+        'videoUrl'  => bunny_signed_playlist($version['bunny_guid']),
+        'videoTtl'  => (int)config()['VIDEO_URL_TTL'],
+        // Der Betreiber sieht im Review zusätzlich Löschen-Knöpfe an den
+        // Kommentaren, so wie im Original.
+        'isAdmin'   => is_admin(),
+        'csrf'      => is_admin() ? csrf_token() : null,
+    ]);
+}
+
+/** Kunden-Projektseite /p/<pslug>. Zählt keine Aufrufe, nur der Player zählt. */
+function render_project(string $pslug): never {
+    $project = find_project_by_slug($pslug);
+    if (!$project || $project['trashed_at'] !== null) {
+        render_not_found();
+    }
+    if (!has_access(access_owner(['slug' => ''], $project))) {
+        render_unlock('/api/project/' . $pslug . '/unlock');
+    }
+    $tiles = project_tiles($project);
+    $dates = array_filter(array_column($tiles, 'created_at'));
+    render_page(__DIR__ . '/views/project.php', [
+        'pageTitle' => $project['title'],
+        'project'   => $project,
+        'tiles'     => $tiles,
+        'updated'   => $dates ? max($dates) : $project['created_at'],
+    ]);
+}
 
 /* ---------- Rendering ---------- */
 

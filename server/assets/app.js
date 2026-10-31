@@ -83,8 +83,14 @@
 
   /* ---------- Laden ---------- */
 
+  // Alle Aufrufe gelten für die Version, die diese Seite zeigt. So landet ein
+  // Kommentar auch dann bei ihr, wenn inzwischen eine neuere erschienen ist.
+  function reviewUrl(suffix) {
+    return "/api/review/" + BOOT.slug + (suffix || "") + "?v=" + BOOT.version;
+  }
+
   function loadReview(silent) {
-    return api("/api/review/" + BOOT.slug).then(function (data) {
+    return api(reviewUrl()).then(function (data) {
       var changed = JSON.stringify(state.comments) !== JSON.stringify(data.comments);
       state.comments = data.comments || [];
       return changed;
@@ -166,7 +172,7 @@
     var v = state.videoEl;
     var at = v.currentTime || 0;
     var wasPlaying = !v.paused;
-    api("/api/review/" + BOOT.slug + "/video-url")
+    api(reviewUrl("/video-url"))
       .then(function (d) {
         attachSource(d.url, at, wasPlaying);
         scheduleRenewal(d.ttl);
@@ -343,7 +349,7 @@
     // sich sofort anfühlen, auch bei träger Verbindung.
     c.done = next;
     renderComments();
-    api("/api/review/" + BOOT.slug + "/comments/" + id + "/done", {
+    api(reviewUrl("/comments/" + id + "/done"), {
       method: "POST",
       body: { done: next }
     }).catch(function () {
@@ -511,7 +517,7 @@
     btn.disabled = true;
     errEl.textContent = "";
 
-    api("/api/review/" + BOOT.slug + "/comments", {
+    api(reviewUrl("/comments"), {
       method: "POST",
       body: { author: name, t: state.composerTime, body: text }
     }).then(function (c) {
@@ -574,6 +580,16 @@
 
   /* ---------- Start ---------- */
 
+  // Der Wert jeder Option ist die fertige Abfrage: leer für die aktuelle
+  // Version, sonst ?v=N.
+  function initVersionSelect() {
+    var sel = $("version-select");
+    if (!sel) return;
+    sel.addEventListener("change", function () {
+      window.location.href = window.location.pathname + sel.value;
+    });
+  }
+
   function init() {
     showName();
 
@@ -617,6 +633,7 @@
       if (state.bubbleFor != null && !ev.target.closest(".marker")) hideBubble();
     });
     initDownloadMenu();
+    initVersionSelect();
 
     initPlayer();
     loadReview(false)

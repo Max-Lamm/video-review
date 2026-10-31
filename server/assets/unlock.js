@@ -3,7 +3,7 @@
 
   var form = document.getElementById("unlock-form");
   var errEl = document.getElementById("unlock-error");
-  var slug = form.getAttribute("data-slug");
+  var url = form.getAttribute("data-url");
 
   form.addEventListener("submit", function (ev) {
     ev.preventDefault();
@@ -11,7 +11,7 @@
     var btn = form.querySelector("button[type=submit]");
     btn.disabled = true;
 
-    fetch("/api/review/" + slug + "/unlock", {
+    fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
@@ -22,7 +22,7 @@
         return data;
       });
     }).then(function () {
-      // Neu laden: der Server rendert jetzt die Review-Seite samt signierter Video-URL.
+      // Neu laden: der Server rendert jetzt die Seite samt signierter Video-URL.
       window.location.reload();
     }).catch(function (e) {
       errEl.textContent = e.message;
