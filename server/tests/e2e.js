@@ -100,6 +100,16 @@ async function shot(page, name) {
   await page.screenshot({ path: path.join(process.env.E2E_SHOTS, name + '.png') });
 }
 
+/** Wartet, bis fn() wahr ist (fn darf async sein). */
+async function until(fn, ms = 10000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (await fn()) return true;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  return false;
+}
+
 async function waitForVideo(page) {
   await page.waitForFunction(() => {
     const v = document.getElementById('player');
@@ -462,6 +472,9 @@ test('Punkt 13: Videos per Drag & Drop verschieben', async ({ admin, csrf }) => 
   const b = await createVideo(admin, csrf, { title: 'e2e-dnd-passwort', password: 'geheim-123' });
   const inProject = async () => (await api(admin, null, 'GET', `/admin/projects/${proj.id}`)).body.videos.map((v) => v.title).sort();
   const page = await admin.newPage();
+  // Die Startseite ist nach den anderen Tests lang. Quelle und Ziel müssen
+  // gleichzeitig sichtbar sein, sonst scrollt Playwright mitten im Ziehen.
+  await page.setViewportSize({ width: 1280, height: 4000 });
   await page.goto(`${base}/admin#/`);
   const projRow = page.locator('.row--proj', { hasText: 'e2e-dnd-proj' });
   await projRow.waitFor();
@@ -477,8 +490,7 @@ test('Punkt 13: Videos per Drag & Drop verschieben', async ({ admin, csrf }) => 
     document.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
   });
   check('Datei-Drop zeigt die Fläche', await page.evaluate(() => window.__dropOverlay));
-  await page.waitForFunction(async (n) => (await (await fetch('/admin/library')).json()).videos.length > n, before, { timeout: 10000 });
-  ok('Datei-Drop legt ein Video an');
+  check('Datei-Drop legt ein Video an', await until(async () => (await api(admin, null, 'GET', '/admin/library')).body.videos.length > before));
 
   // Internes Ziehen zeigt die Upload-Fläche nicht.
   await page.goto(`${base}/admin#/`);
@@ -494,7 +506,7 @@ test('Punkt 13: Videos per Drag & Drop verschieben', async ({ admin, csrf }) => 
 
   // Ohne Passwort: sofort verschoben.
   await rowA.dragTo(projRow);
-  await page.waitForFunction(async (id) => (await (await fetch(`/admin/projects/${id}`)).json()).videos.length === 1, proj.id);
+  await until(async () => (await inProject()).length === 1);
   eq('frei: direkt im Projekt', 'e2e-dnd-frei', (await inProject()).join());
   check('kein Dialog', !(await page.evaluate(() => document.getElementById('dlg').open)));
 
@@ -530,8 +542,7 @@ test('Punkt 13: Videos per Drag & Drop verschieben', async ({ admin, csrf }) => 
   await m1.locator('.c-check input').check();
   await m2.locator('.c-check input').check();
   await m1.dragTo(page.locator('.row--proj', { hasText: 'e2e-dnd-ziel2' }));
-  await page.waitForFunction(async (id) => (await (await fetch(`/admin/projects/${id}`)).json()).videos.length === 2, proj2.id);
-  ok('Mehrfachauswahl: beide verschoben');
+  check('Mehrfachauswahl: beide verschoben', await until(async () => (await api(admin, null, 'GET', `/admin/projects/${proj2.id}`)).body.videos.length === 2));
   await page.close();
 });
 

@@ -131,8 +131,11 @@ let pollTimer = 0;
 
 /** Lädt die aktuelle Ansicht neu. keepSelection behält die Auswahl, solange die Einträge noch da sind. */
 export async function load(keepSelection = false) {
-  const seq = ++loadSeq;
   clearTimeout(pollTimer);
+  // Ein Neuaufbau mitten im Ziehen entfernt die gezogene Zeile und bricht das
+  // Ziehen ab. Das Nachladen im Hintergrund wartet deshalb.
+  if (keepSelection && dragVideos) { pollTimer = setTimeout(() => load(true), 1000); return; }
+  const seq = ++loadSeq;
   const route = parseHash();
   const changed = route.name !== state.route.name || route.id !== state.route.id;
   state.route = route;

@@ -17,7 +17,7 @@ Plan: `2026-10-31-phase4-feedback-plan.md`. Branch `phase4-feedback`, nichts gep
 | 10 Links-Ansicht | fertig | siehe git log | smoke: ohne Login 401, Projekt, Video mit Projekttitel, Einzelvideo. e2e: Nav aktiv, Schloss, URL, Download, Aufrufe, Kopieren in die Zwischenablage, Sprung ins Projekt. Screenshot geprüft |
 | 11 Besucher-Count auf der Kachel | fertig | siehe git log | e2e: zwei Aufrufe ergeben „2“, ohne Aufrufe kein Badge, Kunden-Projektseite ohne Zähler. Screenshot geprüft |
 | 12 Hochkant-Entwurf | Entwurf auf Branch `phase4-hochkant` (`c43f3a7`), nicht in `phase4-feedback` | c43f3a7 | e2e: 16:9 unverändert (Breite und Verhältnis), 9:16 erkannt, passt ins Fenster, Kommentare rechts und breiter, Handy höchstens 65 % hoch und mittig. Screenshots geprüft |
-| 13 Drag & Drop verschieben | fertig | siehe git log | e2e: Datei-Drop lädt weiter hoch, internes Ziehen ohne Upload-Fläche, Ziel markiert, ohne Passwort sofort, mit Passwort Dialog mit Ziel und Warnung, zurück über „Reviews“, Mehrfachauswahl |
+| 13 Drag & Drop verschieben | fertig (mit Nachbesserung, siehe unten) | siehe git log | e2e: Datei-Drop lädt weiter hoch, internes Ziehen ohne Upload-Fläche, Ziel markiert, ohne Passwort sofort, mit Passwort Dialog mit Ziel und Warnung, zurück über „Reviews“, Mehrfachauswahl |
 
 ## Entscheidungen ohne Max
 
@@ -42,3 +42,6 @@ Plan: `2026-10-31-phase4-feedback-plan.md`. Branch `phase4-feedback`, nichts gep
 - Punkt 13: Ohne Warnung verschiebt ein Drop sofort, mit Toast. Wenn sich am Passwort etwas ändert (Video wird ohne Passwort erreichbar oder verliert sein eigenes), öffnet sich der Verschieben-Dialog mit vorgewähltem Ziel. Die Warnungen sind dieselben wie im Dialog (eine gemeinsame Funktion `moveWarning`).
 - Punkt 13: Ziele sind Projektzeilen und -kacheln auf der Startseite. Im Projekt ist der Rückweg „Reviews“ oben ein Ziel und macht ein Einzelnes Video, wie in Transfer der Pfad. Der Weg zurück fragt immer per Dialog, weil das Video danach kein Passwort hat.
 - Punkt 13: Das README beschreibt Verschieben bisher nicht, deshalb dort keine Änderung.
+- Punkt 13, Nachbesserung: Der erste Commit lief im vollen Testlauf rot. Mein Hilfsskript hat das nicht als Fehler gemeldet und trotzdem committet. Ursache war der Test: Die Startseite war durch die anderen Tests so lang, dass Quelle und Ziel nicht zusammen ins Fenster passten. Dazu wartete der Test mit `waitForFunction` auf eine async-Funktion, das kehrt sofort zurück. Beides ist behoben, das Skript bricht jetzt bei jedem FAIL ab. Bei den Punkten 0 bis 12 habe ich jede Ausgabe gelesen, dort war alles grün.
+- Punkt 13, Nachbesserung: Während Bunny ein Video verarbeitet, lädt der Admin alle 5 Sekunden neu. Ein Neuaufbau mitten im Ziehen bricht das Ziehen ab. Das Nachladen wartet jetzt, solange gezogen wird (wie in Transfer).
+- Punkt 13, bitte von Hand prüfen: Ziehen auf ein Projekt, das weit oben steht, während die Quelle weit unten steht. Der Browser scrollt beim Ziehen am Fensterrand selbst. Das konnte der Test nicht nachstellen.
