@@ -1,7 +1,7 @@
 # Video-Review
 
 Video-Feedback mit Timecode-Kommentaren. Videos bei Bunny Stream, Seite und Kommentare auf dem Uberspace.
-Der Kunde bekommt einen Link, sieht das Video und klickt „Kommentar an aktueller
+Der Kunde bekommt einen Link zu einem Projekt oder zu einem einzelnen Video, sieht das Video und klickt „Kommentar an aktueller
 Stelle" — der Timecode wird übernommen. Kein Login für den Kunden, kein Abo.
 
 Läuft unter <https://review.maxlamm.de>.
@@ -40,12 +40,16 @@ Schriften (Raleway, Work Sans) liegen als Variable-WOFF2 lokal.
 server/
   index.php            Front-Controller
   db.php               Schema, Verbindung, Helfer
+  migrate.php          Schema-Stand erkennen, altes Format beiseitelegen
+  model.php            Projekte, Videos, Versionen, Papierkorb
   auth.php             Session, CSRF, Rate-Limit
   api.php              öffentliche Endpunkte
   admin.php            Admin-Endpunkte
   bunny.php            Bunny-API, TUS-Signatur, CDN-Token
-  views/               Seiten
-  assets/              app.js, admin.js, login.js, unlock.js, style.css, vendor/, Schriften, Logo
+  cron.php             Papierkorb leeren (nur CLI)
+  views/               Seiten (admin.php, project.php, review.php, unlock.php, …)
+  assets/              app.js, admin.js, admin-ui.js, admin-dialogs.js, admin-upload.js,
+                       login.js, unlock.js, processing.js, style.css, base.css, vendor/, Schriften, Logo
   .htaccess
   config.sample.php
   tests/               smoke.sh, unit.php, fake_bunny.php, config.test.php, bunny_probe.php
@@ -53,6 +57,60 @@ deploy.sh
 ```
 
 `server/config.php` existiert nur auf dem Server und lokal.
+
+## Projekte, Videos, Versionen
+
+Ein Name pro Sache, in Oberfläche, Code und Datenbank:
+
+| Begriff | Bedeutung |
+|---|---|
+| **Projekt** | Sammlung von Videos für einen Kunden. Hat einen eigenen Link, Passwort und Download-Einstellung. |
+| **Video** | Ein Stapel aus Versionen mit einem Titel und einem festen Link. Liegt in einem Projekt oder einzeln. |
+| **Version** | Eine hochgeladene Datei bei Bunny (v1, v2, …). Kommentare, Framerate und EDL gehören zur Version. |
+| **Einzelnes Video** | Ein Video ohne Projekt. |
+
+Links:
+
+- `/p/<slug>` ist die Kundenseite eines Projekts mit allen Videos.
+- `/p/<projekt-slug>/<video-slug>` öffnet ein Video aus dem Projekt, mit Rückweg zur Projektseite.
+- `/r/<video-slug>` ist der Einzel-Link eines Videos. Er verrät den Projekt-Slug nie.
+
+Eine neue Version legt sich auf den Stapel und ersetzt nichts. Der Kunde sieht
+standardmäßig die aktuelle Version und kann im Player zu älteren wechseln.
+Download gibt es nur für die aktuelle Version. Kommentarzahlen zählen nur die
+aktuelle Version. Aufrufe zählen pro Version, die Projektseite zählt nicht.
+
+Gelöschtes wandert in den Papierkorb und liefert Kunden sofort 404. Wiederherstellen
+geht im Admin. Nach `TRASH_DAYS` (Standard 30) räumt der Cronjob es endgültig weg,
+auch bei Bunny.
+
+## Erster Start nach dem Umbau
+
+Es gibt keine Datenmigration. Die alten Reviews waren Testdaten. Findet der Server
+beim Start eine Datenbank im alten Format (ein Review pro Video, Tabelle `projects`
+mit `bunny_guid`), benennt er `projects` und `comments` in `legacy_projects` und
+`legacy_comments` um und legt das neue Schema leer an. Danach:
+
+- Der Admin startet leer.
+- Alte Links `/r/<slug>` liefern 404.
+- Die alten Videos bleiben in der Bunny-Library liegen. Bei Bedarf dort von Hand löschen.
+- Die `legacy_*`-Tabellen bleiben in der Datei, bis man sie selbst droppt.
+
+Prüfen: `sqlite3 ~/review-data/review-bunny.sqlite '.tables'` zeigt `legacy_projects`,
+`legacy_comments`, `projects`, `videos`, `versions` und `comments`.
+
+## Cronjob (einmalig)
+
+`crontab -e` auf dem Uberspace, eine Zeile:
+
+```
+23 4 * * * php /var/www/virtual/<user>/html/review/cron.php
+```
+
+Leert den Papierkorb nach `TRASH_DAYS` Tagen (in `config.php`, Standard 30) und
+löscht die Videos dabei auch bei Bunny. Scheitert Bunny bei einer Version, bleibt
+sie liegen und die nächste Nacht versucht es erneut. Per Browser ist `cron.php`
+nicht aufrufbar.
 
 ## Server-Setup (einmalig)
 
@@ -116,23 +174,28 @@ php -r "var_dump((require 'config.php')['DB_PATH']);"
 5. Library-ID, API-Key, CDN-Hostname und Token-Key in `config.php` eintragen (siehe `config.sample.php`).
 6. Probe laufen lassen: `php server/tests/bunny_probe.php <config-datei> <guid-eines-testvideos>`.
 
-## Ein Video bereitstellen
+## Videos bereitstellen
 
-Im Admin unter „Neues Review anlegen": Titel, Datei, Download-Option und
-optional ein Passwort. Der Server legt das Video bei Bunny an und gibt dem
-Browser eine Upload-Signatur (24 Stunden gültig). Der Browser lädt per TUS
-direkt zu Bunny hoch. Die Datei läuft nie über den Uberspace.
+Im Admin liegt oben die Upload-Leiste. Dateien lassen sich hineinziehen oder
+auswählen, mehrere auf einmal. Jede Datei wird ein neues Video, im aktuellen
+Projekt oder als einzelnes Video auf der Startseite. Ein Drop erzeugt nie eine
+neue Version. Eine neue Version kommt über „Neue Version hochladen" am Video.
 
-Bricht der Upload ab, steht das Review auf „Upload offen". „Upload fortsetzen"
+Der Server legt das Video bei Bunny an und gibt dem Browser eine Upload-Signatur
+(24 Stunden gültig). Der Browser lädt per TUS direkt zu Bunny hoch. Die Datei
+läuft nie über den Uberspace.
+
+Bricht der Upload ab, steht die Version auf „Upload offen". „Upload fortsetzen"
 mit derselben Datei macht an der alten Stelle weiter. Danach encodet Bunny,
 der Admin zeigt „Wird verarbeitet …" und fragt alle 15 Sekunden nach. Bei
 „Bereit" erscheint der Link zum Kopieren.
 
-Download-Optionen pro Review: kein Download, Ansichtskopie (MP4 bis 1080p),
-Originaldatei oder beides. Bei „beides" öffnet der Knopf „Download" ein Menü,
-und der Kunde wählt MP4 oder Original (`/download?file=mp4|original`).
-Nachträglich ändert „Bearbeiten" die Option. Der Download-Knopf leitet auf eine signierte Bunny-URL
-weiter, die 10 Minuten gilt.
+Download-Optionen pro Projekt, einzelnes Video oder Video: kein Download,
+Ansichtskopie (MP4 bis 1080p), Originaldatei oder beides. Ein Video kann den
+Download des Projekts abschalten, aber nicht erweitern. Bei „beides" öffnet der
+Knopf „Download" ein Menü, und der Kunde wählt MP4 oder Original
+(`/download?file=mp4|original`). Der Download-Knopf leitet auf eine signierte
+Bunny-URL weiter, die 10 Minuten gilt.
 
 Video-URLs im Player gelten 6 Stunden (`VIDEO_URL_TTL`). Läuft eine URL ab,
 während die Seite offen ist, holt der Player still eine neue.
@@ -151,21 +214,25 @@ unter dem Video zeigen beim Hover eine Sprechblase mit Timecode, Name und
 Textanfang. Auf Touch-Geräten zeigt der erste Tipp die Sprechblase, der zweite
 springt.
 
-## Review bearbeiten und EDL-Export
+## Bearbeiten und EDL-Export
 
-Im Admin öffnet „Bearbeiten" die Einstellungen eines Reviews: Titel, Download und Passwort. Ein neues oder entferntes Passwort meldet alle Kunden ab, die das alte Passwort eingegeben haben.
+Im Admin öffnet „Bearbeiten“ die Einstellungen eines Projekts oder Videos:
+Titel, Download und Passwort. Ein neues oder entferntes Passwort meldet alle
+Kunden ab, die das alte Passwort eingegeben haben. Videos lassen sich über die
+Auswahlleiste in ein anderes Projekt oder aus einem Projekt heraus verschieben.
 
-Die Framerate kommt von Bunny. Wenn Bunny keine liefert, zeigt der Dialog ein Feld dafür. Der Wert ist danach fest.
+Die Framerate kommt von Bunny und gehört zur Version. Wenn Bunny keine liefert,
+zeigt der Dialog ein Feld dafür. Der Wert ist danach fest.
 
 EDL in Resolve importieren:
 
-1. Im Admin beim Review auf „EDL" klicken.
+1. Im Admin die EDL der Version herunterladen (Pfeil an der Version in „Bearbeiten“ am Video).
 2. In Resolve die Timeline öffnen. Die EDL beginnt immer bei `01:00:00:00`. Startet die Timeline woanders, den Start-Timecode der Timeline anpassen.
 3. *Timeline → Import → Timeline Markers from EDL* wählen und die Datei öffnen.
 
 Offene Kommentare werden rote Marker, erledigte grüne. Kommentare ohne Timecode fehlen. Mehrere Kommentare auf demselben Frame werden ein Marker, weil Resolve pro Frame nur einen behält. Der Timecode zählt immer Non-Drop-Frame.
 
-Die Spalte „Aufrufe" zählt jeden Aufruf der fertigen Kundenseite. Aufrufe des Admins, Link-Vorschauen (WhatsApp, iMessage, Slack) und die Passwortseite zählen nicht, ebenso Abrufe ohne Browser (curl, HEAD).
+Die Aufrufzahl zählt jeden Aufruf des fertigen Players, pro Version. Aufrufe des Admins, Link-Vorschauen (WhatsApp, iMessage, Slack) und die Passwortseite zählen nicht, ebenso Abrufe ohne Browser (curl, HEAD).
 
 ## Zweiter Faktor (optional)
 
@@ -188,7 +255,9 @@ Ohne App kein Login. Dann per SSH `TOTP_SECRET` in `config.php` leeren.
 ./deploy.sh
 ```
 
-`--exclude config.php` ist nicht optional.
+`--exclude config.php` ist nicht optional. Das Skript kopiert den ganzen Ordner
+`server/` (ohne `tests/`), neue PHP-Dateien, Assets und Views gehen also mit.
+Beim ersten Deploy nach dem Umbau danach den Cronjob eintragen (siehe oben).
 
 ## Lokal entwickeln
 
@@ -236,8 +305,8 @@ Dazu im Netzwerk-Tab einer Kundenansicht nachsehen: Anfragen gehen nur an
 - Ein Admin, ein Passwort. Keine Benutzerverwaltung.
 - Wer den Review-Link hat, darf kommentieren und abhaken. Das ist so gewollt —
   Kunde und Betreiber haken gemeinsam ab.
-- Ein gelöschtes Review löscht seine Kommentare und das Video bei Bunny.
-  Scheitert das Löschen bei Bunny, bleibt das Review stehen.
+- Endgültiges Löschen (Papierkorb leeren oder Cronjob) entfernt Kommentare und
+  Videos bei Bunny. Scheitert das bei Bunny, bleibt der Eintrag im Papierkorb.
 - Ein Passwort schützt gegen weitergeleitete Links, nicht gegen einen Kunden,
   der Link und Passwort zusammen weitergibt.
 - Bremsen: 20 Kommentare pro Stunde und IP, 10 Login-**Fehlversuche** pro Stunde
