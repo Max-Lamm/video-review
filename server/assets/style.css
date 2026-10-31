@@ -518,3 +518,23 @@ a.tile:hover .tile__title { color: var(--accent); }
   .top__nav { gap: 0.9rem; }
   .topbar .top__nav a, .topbar .top__nav .linkbtn { font-size: 13px; }
 }
+
+/* ---------- Dialoge: Versionsliste, Passwort, Verschieben ---------- */
+
+.dlg--wide { width: min(600px, calc(100vw - 32px)); }
+.dlg form { margin: 0; }
+.dlg .field .check { min-height: 2.6rem; }
+.dlg .pw-set { margin-top: 0.4rem; }
+.dlg__warn { color: var(--text-light); font-size: 13px; margin: 0 0 0.9rem; }
+.dlg__warn:empty { display: none; }
+.dlg__sub { margin: 1.4rem 0 0.5rem; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-light); }
+.vers { display: grid; gap: 0.25rem; }
+.ver { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) auto; align-items: center; gap: 0.5rem; padding: 0.4rem 0; border-top: 1px solid var(--border-strong); }
+.ver:first-child { border-top: 0; }
+.ver__n { font-weight: 600; color: var(--text-white); }
+.ver__meta { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; color: var(--text-light); font-size: 13px; min-width: 0; }
+.ver__act { display: flex; align-items: center; gap: 0.15rem; }
+.ver__fps { grid-column: 2 / -1; display: grid; gap: 0.35rem; }
+.ver__fps .fps-row { display: flex; gap: 0.5rem; }
+.ver__fps .hint { margin: 0; }
+.ibtn:disabled { opacity: 0.3; cursor: default; pointer-events: none; }
