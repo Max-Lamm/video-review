@@ -106,6 +106,14 @@ check('Beiseitelegen: neue Tabellen leer', 0, (int)$legacy->querySingle('SELECT 
 check('Zweiter Lauf ändert nichts', 'current', (function ($c) { db_migrate($c, null); return db_schema_state($c); })($legacy));
 check('Leere Datenbank ist current nach Schema', 'current', (function () { $c = new SQLite3(':memory:'); db_create_schema($c); return db_schema_state($c); })());
 check('Fremdschlüssel comments → versions', 'versions', (function () { $c = new SQLite3(':memory:'); db_create_schema($c); return $c->querySingle("SELECT \"table\" FROM pragma_foreign_key_list('comments')"); })());
+check('Fehler beim Beiseitelegen: Rollback lässt alles beim Alten', 'legacy', (function () use ($legacy) {
+    $c = new SQLite3(':memory:');
+    $c->exec('CREATE TABLE projects (id INTEGER PRIMARY KEY, bunny_guid TEXT)');
+    $c->exec('CREATE TABLE comments (id INTEGER PRIMARY KEY, project_id INTEGER)');
+    $c->exec('CREATE TABLE legacy_comments (id INTEGER PRIMARY KEY)');
+    try { db_migrate($c, null); } catch (Throwable $e) {}
+    return db_schema_state($c);
+})());
 
 echo "\nDownload-Dateiname\n";
 // Formel live gegen die Library geprüft (2026-10-08): der Parameter geht

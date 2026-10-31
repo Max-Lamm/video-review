@@ -114,6 +114,8 @@ function db_migrate(SQLite3 $conn, ?string $dbPath): void {
         // PRAGMA foreign_keys wirkt nicht innerhalb einer Transaktion.
         $fkWasOn = (int)$conn->querySingle('PRAGMA foreign_keys');
         $conn->exec('PRAGMA foreign_keys = OFF;');
+        // exec() wirft sonst nicht, sondern liefert false. Ohne Ausnahme liefe ein Fehler bis COMMIT durch.
+        $conn->enableExceptions(true);
         $conn->exec('BEGIN IMMEDIATE');
         try {
             // Eine zweite Anfrage kann schon umbenannt haben, bevor wir die Sperre bekamen.
@@ -129,6 +131,7 @@ function db_migrate(SQLite3 $conn, ?string $dbPath): void {
             $conn->exec('ROLLBACK');
             throw $err;
         } finally {
+            $conn->enableExceptions(false);
             $conn->exec('PRAGMA foreign_keys = ' . ($fkWasOn ? 'ON' : 'OFF') . ';');
         }
     }
