@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/migrate.php';
+
 /** Bunny-Schlüssel, ohne die nichts läuft. */
 const REQUIRED_BUNNY_KEYS = ['BUNNY_LIBRARY_ID', 'BUNNY_API_KEY', 'BUNNY_CDN_HOST', 'BUNNY_TOKEN_KEY'];
 
@@ -40,20 +42,22 @@ function config(): array {
 }
 
 /**
- * Prüft, ob die Datenbank zum Bunny-Schema passt. CREATE TABLE IF NOT EXISTS
- * überspringt eine vorhandene alte Tabelle still. Zeigt DB_PATH nach dem
- * Umstieg noch auf die alte Datei, käme es sonst zu 500ern beim Anlegen und
- * zu Reviews ohne Passwortprüfung.
+ * Prüft, ob die Datenbank zum Schema mit Versionen passt. CREATE TABLE IF NOT
+ * EXISTS überspringt eine vorhandene alte Tabelle still. Zeigt DB_PATH nach dem
+ * Umstieg noch auf die Datei aus der Zeit vor Bunny, käme es sonst zu 500ern
+ * beim Anlegen. Ein halber Stand (versions fehlt nach db_migrate) fällt hier auf.
  */
 function db_schema_problem(SQLite3 $conn): ?string {
-    $res = $conn->query('PRAGMA table_info(projects)');
-    while ($col = $res->fetchArray(SQLITE3_ASSOC)) {
-        if ($col['name'] === 'bunny_guid') {
-            return null;
-        }
+    $state = db_schema_state($conn);
+    if ($state === 'current') {
+        return null;
     }
-    return 'DB_PATH zeigt auf die alte Datenbank aus der Zeit vor Bunny. '
-        . 'In config.php einen neuen Pfad setzen, z. B. review-bunny.sqlite (siehe README).';
+    if ($state === 'pre-bunny') {
+        return 'DB_PATH zeigt auf die alte Datenbank aus der Zeit vor Bunny. '
+            . 'In config.php einen neuen Pfad setzen, z. B. review-bunny.sqlite (siehe README).';
+    }
+    return 'Das Datenbankschema ist unvollständig (Tabelle versions fehlt). '
+        . 'Die Datenbankdatei prüfen oder löschen, das Schema wird dann neu angelegt.';
 }
 
 function db(): SQLite3 {
@@ -70,57 +74,18 @@ function db(): SQLite3 {
         // standardmäßig aus. Ohne das läuft ON DELETE CASCADE stillschweigend
         // ins Leere und gelöschte Projekte hinterlassen ihre Kommentare.
         $conn->exec('PRAGMA foreign_keys = ON;');
-        $conn->exec('
-            CREATE TABLE IF NOT EXISTS projects (
-                id            INTEGER PRIMARY KEY AUTOINCREMENT,
-                slug          TEXT UNIQUE NOT NULL,
-                title         TEXT NOT NULL,
-                bunny_guid    TEXT UNIQUE NOT NULL,
-                video_status  TEXT NOT NULL DEFAULT \'uploading\',
-                download      TEXT NOT NULL DEFAULT \'off\',
-                password_hash TEXT,
-                original_ext  TEXT NOT NULL DEFAULT \'\',
-                created_at    TEXT NOT NULL,
-                -- Phase 2, schon hier angelegt, damit später kein ALTER TABLE nötig ist
-                password_version INTEGER NOT NULL DEFAULT 1,
-                view_count       INTEGER NOT NULL DEFAULT 0,
-                last_viewed_at   TEXT,
-                fps              REAL,
-                start_tc         TEXT NOT NULL DEFAULT \'01:00:00:00\'
-            );
-        ');
-        $conn->exec('
-            CREATE TABLE IF NOT EXISTS comments (
-                id         INTEGER PRIMARY KEY AUTOINCREMENT,
-                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-                author     TEXT NOT NULL,
-                t          REAL,
-                body       TEXT NOT NULL,
-                done       INTEGER NOT NULL DEFAULT 0,
-                created_at TEXT NOT NULL
-            );
-        ');
+        // Vor Bunny lässt sich nicht retten, das meldet db_schema_problem().
+        if (db_schema_state($conn) === 'legacy') {
+            db_migrate($conn, $cfg['DB_PATH']);
+        }
+        if (db_schema_state($conn) !== 'pre-bunny') {
+            db_create_schema($conn);
+        }
         $problem = db_schema_problem($conn);
         if ($problem !== null) {
             http_response_code(500);
             die($problem);
         }
-        $conn->exec('CREATE INDEX IF NOT EXISTS comments_project_idx ON comments(project_id);');
-        $conn->exec('
-            CREATE TABLE IF NOT EXISTS rate_limit (
-                bucket       TEXT NOT NULL,
-                window_start INTEGER NOT NULL,
-                count        INTEGER NOT NULL,
-                PRIMARY KEY (bucket, window_start)
-            );
-        ');
-        // Zuletzt angenommener TOTP-Zeitschritt (totp.php). Ein Code gilt nur einmal.
-        $conn->exec('
-            CREATE TABLE IF NOT EXISTS totp_state (
-                id        INTEGER PRIMARY KEY CHECK (id = 1),
-                last_step INTEGER NOT NULL
-            );
-        ');
     }
     return $conn;
 }

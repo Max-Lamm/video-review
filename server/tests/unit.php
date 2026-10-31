@@ -73,13 +73,39 @@ check('gültige GUID', true, bunny_valid_guid('0f2d7c1e-1111-2222-3333-444455556
 check('Großbuchstaben', false, bunny_valid_guid('0F2D7C1E-1111-2222-3333-444455556666'));
 check('Pfad-Trick', false, bunny_valid_guid('../videos'));
 
-echo "\nSchema-Prüfung\n";
+echo "\nSchema\n";
 $old = new SQLite3(':memory:');
 $old->exec('CREATE TABLE projects (id INTEGER PRIMARY KEY, slug TEXT, title TEXT, video_url TEXT, allow_download INTEGER, created_at TEXT)');
+check('Zustand vor Bunny', 'pre-bunny', db_schema_state($old));
 check('alte Datenbank erkannt', true, str_contains((string)db_schema_problem($old), 'alte Datenbank'));
 $new = new SQLite3(':memory:');
-$new->exec('CREATE TABLE projects (id INTEGER PRIMARY KEY, bunny_guid TEXT)');
+db_create_schema($new);
 check('neue Datenbank in Ordnung', null, db_schema_problem($new));
+check('halber Stand gemeldet', true, db_schema_problem(new SQLite3(':memory:')) !== null);
+check('Zustand leer', 'empty', db_schema_state(new SQLite3(':memory:')));
+
+$legacy = new SQLite3(':memory:');
+$legacy->exec('PRAGMA foreign_keys = ON');
+$legacy->exec("CREATE TABLE projects (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT UNIQUE NOT NULL, title TEXT NOT NULL,
+    bunny_guid TEXT UNIQUE NOT NULL, video_status TEXT NOT NULL DEFAULT 'uploading',
+    download TEXT NOT NULL DEFAULT 'off', password_hash TEXT, original_ext TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL, password_version INTEGER NOT NULL DEFAULT 1,
+    view_count INTEGER NOT NULL DEFAULT 0, last_viewed_at TEXT, fps REAL,
+    start_tc TEXT NOT NULL DEFAULT '01:00:00:00')");
+$legacy->exec('CREATE TABLE comments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    author TEXT NOT NULL, t REAL, body TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)');
+$legacy->exec("INSERT INTO projects (slug, title, bunny_guid, created_at) VALUES ('abcdefghjk', 'Alt', 'guid-1', '2026-01-01T00:00:00Z')");
+$legacy->exec("INSERT INTO comments (project_id, author, body, created_at) VALUES (1, 'Max', 'Hallo', '2026-01-01T00:00:00Z')");
+check('Zustand alt', 'legacy', db_schema_state($legacy));
+db_migrate($legacy, null);
+check('Zustand nach Beiseitelegen', 'current', db_schema_state($legacy));
+check('Beiseitelegen: alte Daten bleiben in legacy_projects', 1, (int)$legacy->querySingle('SELECT COUNT(*) FROM legacy_projects'));
+check('Beiseitelegen: neue Tabellen leer', 0, (int)$legacy->querySingle('SELECT COUNT(*) FROM videos') + (int)$legacy->querySingle('SELECT COUNT(*) FROM comments'));
+check('Zweiter Lauf ändert nichts', 'current', (function ($c) { db_migrate($c, null); return db_schema_state($c); })($legacy));
+check('Leere Datenbank ist current nach Schema', 'current', (function () { $c = new SQLite3(':memory:'); db_create_schema($c); return db_schema_state($c); })());
+check('Fremdschlüssel comments → versions', 'versions', (function () { $c = new SQLite3(':memory:'); db_create_schema($c); return $c->querySingle("SELECT \"table\" FROM pragma_foreign_key_list('comments')"); })());
 
 echo "\nDownload-Dateiname\n";
 // Formel live gegen die Library geprüft (2026-10-08): der Parameter geht
