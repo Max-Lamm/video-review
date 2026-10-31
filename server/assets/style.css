@@ -733,3 +733,24 @@ a.tile:hover .tile__title { color: var(--accent); }
   .row--trash { grid-template-columns: 28px minmax(0, 1fr) 36px; }
   .row--trash .c-date { display: none; }
 }
+
+/* ---------- Aktionen-Menü (Kopie aus Transfer) ---------- */
+
+.ctx {
+  position: fixed; z-index: 40; min-width: 220px; padding: 0.35rem;
+  background: var(--bg-card); border: 1px solid var(--border-strong); border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.ctx[hidden] { display: none; }
+.ctx__head {
+  padding: 0.35rem 0.6rem 0.45rem; margin-bottom: 0.25rem; border-bottom: 1px solid var(--border);
+  font-size: 12px; color: var(--text-light); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ctx__item {
+  display: flex; align-items: center; gap: 0.65rem; width: 100%; padding: 0.45rem 0.6rem;
+  background: none; border: 0; border-radius: 4px; cursor: pointer; text-align: left; font-size: 14px; color: var(--text);
+}
+.ctx__item .icon { color: var(--text-light); }
+.ctx__item:hover, .ctx__item:focus-visible { background: var(--bg-raised); color: var(--text-white); }
+.ctx__item:focus-visible { outline-offset: -2px; }
+.ctx__item--danger:hover, .ctx__item--danger:focus-visible, .ctx__item--danger:hover .icon { color: var(--accent); }

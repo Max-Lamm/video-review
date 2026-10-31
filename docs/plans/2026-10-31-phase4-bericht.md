@@ -1,6 +1,6 @@
 # Phase 4: Bericht Nachtlauf
 
-**Stand: weiter bei Punkt 9**
+**Stand: weiter bei Punkt 10**
 
 Plan: `2026-10-31-phase4-feedback-plan.md`. Branch `phase4-feedback`, nichts gepusht, nichts deployt.
 
@@ -13,6 +13,7 @@ Plan: `2026-10-31-phase4-feedback-plan.md`. Branch `phase4-feedback`, nichts gep
 | 5+6 Erledigt und EDL nur Admin | fertig (ein Commit) | siehe git log | smoke: ohne Login 401, ohne CSRF 401, mit Login 200, Kunde liest done. e2e: Kunde ohne Knopf, mit Markierung, ohne EDL. Admin hakt per Klick ab, EDL-Download mit Markern |
 | 7 Player-Look mit Tempo | fertig | siehe git log | e2e: Play/Pause, Tempo-Menü per Maus und Tastatur, Tempo überlebt neue Quelle, Leertaste, Marker, Kartensprung ohne Autoplay, Tippen aus der Leiste, Ausblenden, Handy-Breite. Sichtprüfung per Screenshot. Safari und iPhone (Vollbild, Touch) offen |
 | 8 Download pro Video | fertig | siehe git log | unit: alle 20 Kombinationen Projekt × Video, Parser, Migration auf altem Schema. smoke: Override setzen, ungültig 422, Kundenseite zeigt nur Original. e2e: Dialog zeigt „Wie Projekt (…)“, speichert. Migration gegen echte Alt-DB vom main-Code |
+| 9 Aktionen-Menü | fertig | siehe git log | e2e: Rechtsklick, Kopf mit Titel, Pfeiltasten, Escape, Knopf in Kacheln öffnet Dropdown am Knopf, Bearbeiten öffnet Dialog, Klick daneben schließt. Screenshot geprüft |
 
 ## Entscheidungen ohne Max
 
@@ -29,3 +30,4 @@ Plan: `2026-10-31-phase4-feedback-plan.md`. Branch `phase4-feedback`, nichts gep
 - Punkt 8: `no_download` wird weiter mitgeschrieben (1 genau bei `off`). Wenn du den Code zurückrollen musst, liest der alte Code die Daten richtig. Nur eigene Modi wie „Original“ gehen dann verloren und werden zu „Wie Projekt“.
 - Punkt 8: Die API nimmt weiter `no_download` an (für alte Browser-Tabs nach dem Deploy).
 - Punkt 8: Die Migration läuft beim ersten Aufruf nach dem Deploy (jede Anfrage prüft die Spalte). Geprüft gegen eine Datenbank, die der Code von `main` angelegt hat: `no_download = 1` wird `off`, sonst `inherit`, Einzelvideos behalten `download`, ein zweiter Start ändert nichts.
+- Punkt 9: Genau wie in Transfer. In der Liste am Desktop bleiben die Symbole beim Hover, dazu öffnet ein Rechtsklick das Menü. In der Kachelansicht und am Handy öffnet der Knopf „Aktionen“ (⋯) das Menü als Dropdown. Vorher hat er nur die Zeile ausgewählt.

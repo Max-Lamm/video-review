@@ -227,14 +227,72 @@ function actionsFor(items) {
   ].filter(Boolean);
 }
 
-/** Symbole am Zeilenende. Schmal, ohne Maus und auf Kacheln bleibt nur „mehr“, das den Eintrag wählt. */
+/** Symbole am Zeilenende. Schmal, ohne Maus und auf Kacheln bleibt nur „mehr“, das das Aktionen-Menü öffnet. */
 function rowActions(item) {
   const more = h('button', {
-    class: 'ibtn ibtn--more', type: 'button', 'aria-label': 'Aktionen', dataset: { tip: 'Aktionen' },
-    onclick: (ev) => { ev.stopPropagation(); state.selection = new Set([item.key]); syncSelection(); },
+    class: 'ibtn ibtn--more', type: 'button', 'aria-label': 'Aktionen', 'aria-haspopup': 'menu', dataset: { tip: 'Aktionen' },
+    onclick: (ev) => {
+      ev.stopPropagation();
+      state.selection = new Set([item.key]);
+      syncSelection();
+      const r = ev.currentTarget.getBoundingClientRect();
+      openMenu(r.right, r.bottom + 4, [item], true);
+    },
   }, icon('more'));
   return h('span', { class: 'c-actions' }, ...actionsFor([item]).map((a) => iconButton(a)), more);
 }
+
+/* ---------- Aktionen-Menü (wie in Transfer) ---------- */
+
+const menu = h('div', { class: 'ctx', role: 'menu', hidden: true });
+document.body.append(menu);
+
+/** Menü an x/y öffnen. alignRight: rechte Kante an x (für den „mehr“-Knopf). */
+function openMenu(x, y, items, alignRight = false) {
+  const acts = actionsFor(items);
+  if (!acts.length) return;
+  menu.replaceChildren(
+    h('div', { class: 'ctx__head' }, items.length === 1 ? items[0].card.title : `${items.length} ausgewählt`),
+    ...acts.map((a) => h('button', {
+      class: `ctx__item ${a.danger ? 'ctx__item--danger' : ''}`.trim(), type: 'button', role: 'menuitem', dataset: { action: a.key },
+      onclick: () => { closeMenu(); a.fn(); },
+    }, icon(a.icon || a.key), h('span', {}, a.label))));
+  menu.hidden = false;
+  const r = menu.getBoundingClientRect();
+  const left = alignRight ? x - r.width : x;
+  menu.style.left = `${Math.max(8, Math.min(left, innerWidth - r.width - 8))}px`;
+  menu.style.top = `${Math.max(8, Math.min(y, innerHeight - r.height - 8))}px`;
+  menu.querySelector('.ctx__item').focus({ preventScroll: true });
+}
+
+function closeMenu() {
+  menu.hidden = true;
+}
+
+$('list').addEventListener('contextmenu', (ev) => {
+  const row = ev.target.closest('.row[data-key]');
+  if (!row) return;
+  ev.preventDefault();
+  const key = row.dataset.key;
+  // Rechtsklick auf eine nicht gewählte Zeile wählt nur diese, wie im Finder.
+  if (!state.selection.has(key)) {
+    state.selection = new Set([key]);
+    syncSelection();
+  }
+  openMenu(ev.clientX, ev.clientY, selectedItems());
+});
+document.addEventListener('mousedown', (ev) => { if (!menu.hidden && !menu.contains(ev.target)) closeMenu(); });
+window.addEventListener('blur', closeMenu);
+window.addEventListener('resize', closeMenu);
+document.addEventListener('scroll', closeMenu, true);
+menu.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeMenu(); return; }
+  if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+  ev.preventDefault();
+  const items = [...menu.querySelectorAll('.ctx__item')];
+  const i = items.indexOf(document.activeElement);
+  items[(i + (ev.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+});
 
 /* ---------- Darstellung ---------- */
 

@@ -354,6 +354,53 @@ test('Punkt 8: Download pro Video im Projekt', async ({ admin, csrf }) => {
   await page.close();
 });
 
+test('Punkt 9: Aktionen-Menü wie in Transfer', async ({ admin, csrf }) => {
+  const p = await createProject(admin, csrf, { title: 'e2e-menue-proj' });
+  await createVideo(admin, csrf, { title: 'e2e-menue-video', project_id: p.id });
+  const page = await admin.newPage();
+  await page.goto(`${base}/admin#/projekt/${p.id}`);
+  const row = page.locator('.row[data-key^="v:"]', { hasText: 'e2e-menue-video' });
+  await row.waitFor();
+
+  // Liste: Rechtsklick öffnet das Menü.
+  await row.click({ button: 'right' });
+  check('Rechtsklick öffnet Menü', await page.isVisible('.ctx'));
+  eq('Kopf nennt das Video', 'e2e-menue-video', (await page.textContent('.ctx__head')).trim());
+  const labels = await page.$$eval('.ctx__item', (els) => els.map((e) => e.textContent.trim()));
+  check('Menü hat Bearbeiten, Verschieben, Papierkorb',
+    ['Bearbeiten', 'Verschieben', 'In den Papierkorb'].every((l) => labels.includes(l)));
+  eq('erster Eintrag hat Fokus', labels[0], await page.evaluate(() => document.activeElement.textContent.trim()));
+  await page.keyboard.press('ArrowDown');
+  eq('Pfeil runter', labels[1], await page.evaluate(() => document.activeElement.textContent.trim()));
+  await page.keyboard.press('Escape');
+  check('Escape schließt', !(await page.isVisible('.ctx')));
+
+  // Kacheln: der Knopf „Aktionen“ öffnet dasselbe Menü als Dropdown.
+  await page.click('#layout button[data-layout="grid"]');
+  await row.hover();
+  await row.locator('.ibtn--more').click();
+  check('Knopf öffnet Menü', await page.isVisible('.ctx'));
+  await shot(page, 'p9-menue');
+  const mb = await row.locator('.ibtn--more').boundingBox();
+  const cb = await page.locator('.ctx').boundingBox();
+  // Unter dem Knopf, außer das Fenster ist dort zu Ende. Dann rückt es nach oben.
+  const vh = page.viewportSize().height;
+  check(`Menü am Knopf (Knopf ${JSON.stringify(mb)}, Menü ${JSON.stringify(cb)})`,
+    // Rechte Kante am Knopf, links höchstens bis zum Fensterrand (8 px).
+    (Math.abs(cb.x + cb.width - (mb.x + mb.width)) < 10 || Math.abs(cb.x - 8) < 1)
+      && (cb.y >= mb.y + mb.height - 1 || cb.y + cb.height >= vh - 9)
+      && cb.y + cb.height <= vh);
+  await page.click('.ctx__item[data-action="edit"]');
+  await page.waitForSelector('#vd-title');
+  check('Bearbeiten öffnet den Dialog', !(await page.isVisible('.ctx')));
+  eq('Dialog für das Video', 'e2e-menue-video', await page.inputValue('#vd-title'));
+  await page.keyboard.press('Escape');
+  await page.mouse.click(5, 5);
+  check('Klick daneben schließt', !(await page.isVisible('.ctx')));
+  await page.click('#layout button[data-layout="list"]');
+  await page.close();
+});
+
 /* ---------- Start ---------- */
 
 (async () => {
