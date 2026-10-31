@@ -13,6 +13,7 @@
       <button class="btn btn--ghost" id="btn-new-project" type="button">Neues Projekt</button>
       <button class="btn btn--ghost" id="btn-project-link" type="button" hidden>Projekt-Link kopieren</button>
       <button class="btn btn--ghost" id="btn-project-edit" type="button" hidden>Projekt bearbeiten</button>
+      <button class="btn btn--ghost btn--danger" id="btn-empty-trash" type="button" hidden>Papierkorb leeren</button>
       <button class="btn" id="btn-upload" type="button">Video hochladen</button>
       <input type="file" id="pick-files" multiple accept="video/*,.mov,.mxf" hidden>
     </div>

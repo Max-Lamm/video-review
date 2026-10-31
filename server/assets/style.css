@@ -538,3 +538,20 @@ a.tile:hover .tile__title { color: var(--accent); }
 .ver__fps .fps-row { display: flex; gap: 0.5rem; }
 .ver__fps .hint { margin: 0; }
 .ibtn:disabled { opacity: 0.3; cursor: default; pointer-events: none; }
+
+/* ---------- Papierkorb ---------- */
+
+/* Spalten: Auswahl, Titel, Gehört zu, Gelöscht, Endgültig, Aktionen. */
+.row--trash { grid-template-columns: 32px minmax(0, 1.4fr) minmax(0, 1fr) 110px 180px 76px; cursor: pointer; }
+.row--head.row--trash { cursor: default; }
+.c-purge { color: var(--text-light); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row--trash .c-name { cursor: default; }
+@media (hover: none), (max-width: 900px) {
+  .row--trash .c-purge { display: none; }
+  .row--trash { grid-template-columns: 32px minmax(0, 1.4fr) minmax(0, 1fr) 110px 36px; }
+  .row--trash .c-sub { display: flex; }
+}
+@media (max-width: 720px) {
+  .row--trash { grid-template-columns: 28px minmax(0, 1fr) 36px; }
+  .row--trash .c-date { display: none; }
+}

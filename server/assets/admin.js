@@ -6,7 +6,8 @@
  *
  * Klick auf eine Kachel öffnet sie: ein Projekt auf seiner Seite, ein Video
  * auf der Kundenseite in neuem Tab. Die Checkbox oder Cmd/Strg-Klick wählt.
- * Auswahlschlüssel sind 'p:<id>' für Projekte und 'v:<id>' für Videos.
+ * Auswahlschlüssel sind 'p:<id>' für Projekte und 'v:<id>' für Videos, im
+ * Papierkorb 't:<typ>:<id>'.
  */
 import { resumeUpload, initDrop, pickFiles, configureUploads } from './admin-upload.js';
 import { openUploadDialog, openNewVersionDialog, openProjectDialog, openVideoDialog, openMoveDialog, confirmDialog, configureDialogs } from './admin-dialogs.js';
@@ -21,7 +22,7 @@ export const state = {
 
 /*
  * Aktionen der Knöpfe. Die Dialoge liegen in admin-dialogs.js, die Knöpfe
- * rufen immer handlers.<name>. Offen ist nur noch die Papierkorb-Seite.
+ * rufen immer handlers.<name>.
  */
 const uploadTarget = () => (state.route.name === 'trash' ? null : { projectId: state.route.name === 'project' ? state.route.id : null });
 
@@ -45,6 +46,38 @@ async function trashItems(items) {
   await load(true);
 }
 
+/** Wiederherstellen aus dem Papierkorb. items: {type, id}. */
+async function restoreItems(items) {
+  try {
+    await api('/admin/trash/restore', { method: 'POST', body: { items } });
+  } catch (e) {
+    toast(e.message || String(e));
+    return;
+  }
+  toast(items.length === 1 ? 'Wiederhergestellt' : `${plural(items.length, 'Eintrag', 'Einträge')} wiederhergestellt`);
+  state.selection.clear();
+  await load(true);
+}
+
+const purgeText = (n) => `Löscht ${plural(n, 'Element', 'Elemente')} samt Kommentaren und die Videos bei Bunny. Das lässt sich nicht rückgängig machen.`;
+
+/** Endgültig löschen nach Bestätigung. items: {type, id}, ohne Angabe der ganze Papierkorb. */
+async function purgeItems(items) {
+  const all = items === undefined;
+  const n = all ? (state.data?.items.length || 0) : items.length;
+  if (!n || !(await confirmDialog(purgeText(n), all ? 'Papierkorb leeren' : 'Endgültig löschen'))) return;
+  try {
+    await api('/admin/trash/purge', { method: 'POST', body: all ? { all: true } : { items } });
+  } catch (e) {
+    toast(e.message || String(e));
+    return;
+  }
+  toast('Endgültig gelöscht');
+  state.selection.clear();
+  await load(true);
+}
+const emptyTrash = () => purgeItems();
+
 export const handlers = {
   upload: () => openUploadDialog(uploadTarget() || { projectId: null }),
   newProject: () => openProjectDialog(null),
@@ -57,6 +90,9 @@ export const handlers = {
   },
   move: (videos) => openMoveDialog(videos),
   trash: trashItems,
+  restore: restoreItems,
+  purge: purgeItems,
+  emptyTrash,
 };
 configureUploads({ reload: () => load(true) });
 configureDialogs({ state, load, navigate });
@@ -104,6 +140,7 @@ export async function load(keepSelection = false) {
     let data = null;
     if (route.name === 'home') data = await api('/admin/library');
     else if (route.name === 'project') data = await api(`/admin/projects/${route.id}`);
+    else if (route.name === 'trash') data = await api('/admin/trash');
     if (seq !== loadSeq) return;
     state.data = data;
   } catch (e) {
@@ -124,6 +161,7 @@ export async function load(keepSelection = false) {
 function currentItems() {
   const d = state.data;
   if (!d) return [];
+  if (state.route.name === 'trash') return (d.items || []).map((c) => ({ key: `t:${c.type}:${c.id}`, type: c.type, card: c }));
   const vids = (d.videos || []).map((c) => ({ key: `v:${c.id}`, type: 'video', card: c }));
   if (state.route.name === 'home') return [...(d.projects || []).map((c) => ({ key: `p:${c.id}`, type: 'project', card: c })), ...vids];
   if (state.route.name === 'project') return vids;
@@ -153,6 +191,13 @@ async function copyLink(item) {
  */
 function actionsFor(items) {
   if (!items.length) return [];
+  if (state.route.name === 'trash') {
+    const ref = items.map((i) => ({ type: i.type, id: i.card.id }));
+    return [
+      { key: 'restore', label: 'Wiederherstellen', fn: () => handlers.restore(ref) },
+      { key: 'purge', icon: 'trash', label: 'Endgültig löschen', danger: true, fn: () => handlers.purge(ref) },
+    ];
+  }
   const toTrash = { key: 'trash', label: 'In den Papierkorb', danger: true,
     fn: () => handlers.trash(items.map((i) => ({ type: i.type, id: i.card.id }))) };
   if (items.length > 1) {
@@ -305,10 +350,45 @@ function emptyState(title, text) {
     h('p', {}, h('button', { class: 'btn', type: 'button', id: 'btn-empty-upload', onclick: () => handlers.upload() }, 'Video hochladen')));
 }
 
+const TRASH_ICON = { project: 'folder', video: 'video', version: 'version' };
+const TRASH_TYPE = { project: 'Projekt', video: 'Video', version: 'Version' };
+
+function trashRow(item) {
+  const c = item.card;
+  const purge = `wird am ${fmtDay(c.purge_at)} gelöscht`;
+  return h('div', { class: rowClass(item, 'row--trash'), dataset: { key: item.key } },
+    check(item, c.title),
+    h('span', { class: 'c-name', title: TRASH_TYPE[item.type] }, icon(TRASH_ICON[item.type]), h('span', { class: 'c-label' },
+      h('span', { class: 'name' }, c.title),
+      h('span', { class: 'c-sub' }, c.parent_title ? `${c.parent_title} · ${purge}` : purge))),
+    h('span', { class: 'c-from' }, c.parent_title || ''),
+    h('span', { class: 'c-date' }, fmtDay(c.trashed_at)),
+    h('span', { class: 'c-purge' }, purge),
+    rowActions(item));
+}
+
+function renderTrash() {
+  const items = currentItems();
+  const days = state.data.trash_days;
+  const hint = h('p', { class: 'hint' }, `Alles hier wird nach ${days} Tagen endgültig gelöscht.`);
+  if (!items.length) {
+    $('list').replaceChildren(h('div', { class: 'empty' }, h('p', {}, 'Der Papierkorb ist leer.'), hint));
+    return;
+  }
+  const head = h('div', { class: 'row row--head row--trash' },
+    h('span', { class: 'c-check' }, h('input', { type: 'checkbox', 'aria-label': 'Alle auswählen', dataset: { all: 'trash' },
+      checked: items.every((i) => state.selection.has(i.key)) })),
+    h('span', {}, 'Titel'), h('span', { class: 'c-from' }, 'Gehört zu'), h('span', { class: 'c-date' }, 'Gelöscht'), h('span', { class: 'c-purge' }, 'Endgültig'),
+    h('span', { class: 'c-actions' }));
+  $('list').replaceChildren(
+    h('section', { class: 'lib' }, h('div', { class: 'list', dataset: { section: 'trash' } }, head, ...items.map(trashRow))),
+    hint);
+}
+
 function renderList() {
   const list = $('list');
   const { name } = state.route;
-  if (name === 'trash') { list.replaceChildren(h('p', { class: 'hint' }, 'Der Papierkorb kommt in Task 10.')); return; }
+  if (name === 'trash' && state.data) { renderTrash(); return; }
   if (!state.data) { list.replaceChildren(h('p', { class: 'hint' }, 'Lade …')); return; }
   const items = currentItems();
   const projects = items.filter((i) => i.type === 'project');
@@ -348,6 +428,11 @@ function renderSelbar() {
   for (const b of $('layout').querySelectorAll('button')) b.classList.toggle('is-on', b.dataset.layout === state.layout);
   for (const l of $('list').querySelectorAll('.list')) l.classList.toggle('has-sel', sel.length > 0);
   if (!sel.length) {
+    if (state.route.name === 'trash') {
+      $('sel-count').textContent = items.length ? plural(items.length, 'Eintrag', 'Einträge') : '';
+      $('sel-actions').replaceChildren();
+      return;
+    }
     const p = items.filter((i) => i.type === 'project').length;
     const v = items.length - p;
     const parts = [p && plural(p, 'Projekt', 'Projekte'), v && plural(v, 'Video', 'Videos')].filter(Boolean);
@@ -366,6 +451,8 @@ export function render() {
   $('btn-project-link').hidden = name !== 'project';
   $('btn-project-edit').hidden = name !== 'project';
   $('btn-upload').hidden = name === 'trash';
+  $('btn-empty-trash').hidden = name !== 'trash';
+  $('btn-empty-trash').disabled = !state.data?.items?.length;
   renderCrumbs();
   renderList();
   renderSelbar();
@@ -410,6 +497,7 @@ $('list').addEventListener('click', (ev) => {
   if (ev.metaKey || ev.ctrlKey) { toggle(key); return; }
   const item = currentItems().find((i) => i.key === key);
   if (!item) return;
+  if (state.route.name === 'trash') { toggle(key); return; }
   if (item.type === 'project') navigate(`#/projekt/${item.card.id}`);
   else openView(item);
 });
@@ -433,6 +521,7 @@ for (const b of $('layout').querySelectorAll('button')) {
 }
 
 $('btn-upload').addEventListener('click', () => handlers.upload());
+$('btn-empty-trash').addEventListener('click', () => handlers.emptyTrash());
 $('btn-new-project').addEventListener('click', () => handlers.newProject());
 $('btn-project-edit').addEventListener('click', () => { if (state.data?.project) handlers.editProject(state.data.project); });
 $('btn-project-link').addEventListener('click', () => {
