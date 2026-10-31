@@ -176,7 +176,7 @@ php -r "var_dump((require 'config.php')['DB_PATH']);"
 
 ## Videos bereitstellen
 
-Im Admin liegt oben die Upload-Leiste. Dateien lassen sich hineinziehen oder
+Im Admin sitzt die Upload-Warteschlange unten rechts. Dateien lassen sich hineinziehen oder
 auswählen, mehrere auf einmal. Jede Datei wird ein neues Video, im aktuellen
 Projekt oder als einzelnes Video auf der Startseite. Ein Drop erzeugt nie eine
 neue Version. Eine neue Version kommt über „Neue Version hochladen" am Video.

@@ -470,6 +470,11 @@ function handle_move_videos(array $body): never {
             if (!$v || video_is_trashed($v)) {
                 continue;
             }
+            // Liegt das Video schon am Ziel, bleiben seine Einstellungen unangetastet.
+            $current = $v['project_id'] === null ? null : (int)$v['project_id'];
+            if ($current === $target) {
+                continue;
+            }
             if ($target !== null) {
                 db_run(
                     'UPDATE videos SET project_id = :p, password_hash = NULL, password_version = password_version + 1

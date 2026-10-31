@@ -3,7 +3,7 @@
  * die Bestätigung für den Papierkorb. Alle nutzen <dialog class="dlg">,
  * Esc schließt (natives cancel), Fehler der API stehen in .msg im Dialog.
  */
-import { h, iconButton, toast, api, fmtDateTime } from './admin-ui.js';
+import { h, iconButton, toast, api, fmtDateTime, fmtDay } from './admin-ui.js';
 import { enqueueUploads } from './admin-upload.js';
 
 // admin.js trägt hier Stand, Neuladen und Navigation ein. Ein Import von admin.js
@@ -293,10 +293,13 @@ export async function openVideoDialog(videoId) {
       const row = h('div', { class: 'ver', dataset: { version: String(v.id) } }, h('span', { class: 'ver__n' }, `v${v.number}`), meta, actions);
       if (v.fps == null) {
         const fps = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'z. B. 25 oder 23.976', 'aria-label': `Framerate für v${v.number}`, autocomplete: 'off' });
-        const save = h('button', { type: 'button', class: 'btn btn--ghost btn--small', onclick: act(async () => {
+        const saveFps = act(async () => {
           await api(`/admin/versions/${v.id}`, { method: 'POST', body: { fps: fps.value.trim().replace(',', '.') } });
           await reloadVersions();
-        }) }, 'Eintragen');
+        });
+        const save = h('button', { type: 'button', class: 'btn btn--ghost btn--small', onclick: saveFps }, 'Eintragen');
+        // Enter im Feld speichert nur die Framerate, nicht das ganze Formular.
+        fps.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveFps(); } });
         row.append(h('div', { class: 'ver__fps' },
           h('div', { class: 'fps-row' }, fps, save),
           h('p', { class: 'hint' }, 'Bunny hat keine Framerate geliefert. Ohne sie gibt es keine EDL. Der Wert ist danach fest.')));
@@ -314,6 +317,9 @@ export async function openVideoDialog(videoId) {
     },
       h('h2', {}, 'Video bearbeiten'),
       field('Titel', title, 'vd-title'), extra,
+      h('p', { class: 'hint' }, video.view_count > 0
+        ? `${plural(video.view_count, 'Aufruf', 'Aufrufe')} · zuletzt ${fmtDay(video.last_viewed_at)}`
+        : 'Noch nicht angesehen'),
       h('h3', { class: 'dlg__sub' }, 'Versionen'), list, msg, btns.node)];
   }, { wide: true });
 }
@@ -337,6 +343,12 @@ export async function openMoveDialog(videos) {
       btns.ok.disabled = moving.length === 0;
       if (to === null) {
         warn.textContent = moving.length ? 'Die Videos haben danach kein Passwort. Der Download bleibt wie bisher.' : 'Die Videos sind schon Einzelne Videos.';
+      } else if (!projects.find((p) => p.id === to)?.has_password) {
+        // Ziel ohne Passwort: geschützte Videos (eigenes oder vom Quellprojekt) werden frei.
+        const n = moving.filter((v) => v.has_password).length;
+        warn.textContent = n === 0 ? (moving.length ? '' : 'Die Videos liegen schon in diesem Projekt.')
+          : n === 1 ? '1 Video ist danach ohne Passwort erreichbar.'
+            : `${n} Videos sind danach ohne Passwort erreichbar.`;
       } else {
         const n = moving.filter((v) => v.project_id == null && v.has_password).length;
         warn.textContent = n === 0 ? (moving.length ? '' : 'Die Videos liegen schon in diesem Projekt.')

@@ -47,7 +47,7 @@ check "Login-Seite erreichbar"        200 "$(code "$BASE/admin")"
 
 echo
 echo "Includes sind keine Einstiegspunkte"
-for f in config.php db.php auth.php api.php admin.php bunny.php edl.php cron.php views/review.php; do
+for f in config.php db.php auth.php api.php admin.php bunny.php edl.php cron.php model.php migrate.php views/review.php; do
   got="$(code "$BASE/$f")"
   # Unter Apache 403/404 (per .htaccess), unter `php -S` 200 mit leerem Body,
   # weil der Dev-Server keine .htaccess kennt. Beides ist hier akzeptabel;
@@ -290,7 +290,7 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     post /admin/videos '{"title":"smoke-pw","filename":"a.mp4","project_id":null,"download":"mp4","password":"geheim-123"}'
     VID3="$(echo "$RBODY" | jfield id)"
     check "Einzelnes Video mit Passwort" true "$(libvideo smoke-pw has_password)"
-    check "Verschieben ohne Auswahl" 422 "$(post_code /admin/videos/move "{\"ids\":[],\"project_id\":$PID}")"
+    check "Verschieben ohne Auswahl" 422 "$(post_code /admin/videos/move '{"ids":[],"project_id":'"$PID"'}')"
     check "Verschieben in unbekanntes Projekt" 422 "$(post_code /admin/videos/move '{"ids":['"$VID3"'],"project_id":999999}')"
     post /admin/videos/move "{\"ids\":[$VID3,999999],\"project_id\":$PID}"
     check "Verschieben ins Projekt" 200 "$RCODE"
@@ -307,6 +307,9 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     check "Herausverschieben: kein Passwort" false "$(vfield "$VID3" video.has_password)"
     check "Herausverschieben: wieder in der Bibliothek" both "$(libvideo smoke-pw effective_download)"
     check "Herausverschieben: Schalter zurückgesetzt" false "$(vfield "$VID3" video.no_download)"
+    post /admin/videos/"$VID3" '{"title":"smoke-pw","download":"both","password_action":"set","password":"geheim-456"}'
+    post_code /admin/videos/move '{"ids":['"$VID3"'],"project_id":null}' > /dev/null
+    check "Verschieben nach Einzeln lässt Eigenes Passwort stehen" true "$(vfield "$VID3" video.has_password)"
 
     echo
     echo "Bibliothek"
