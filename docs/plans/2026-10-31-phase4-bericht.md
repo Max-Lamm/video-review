@@ -1,6 +1,6 @@
 # Phase 4: Bericht Nachtlauf
 
-**Stand: weiter bei Punkt 7**
+**Stand: weiter bei Punkt 8**
 
 Plan: `2026-10-31-phase4-feedback-plan.md`. Branch `phase4-feedback`, nichts gepusht, nichts deployt.
 
@@ -11,6 +11,7 @@ Plan: `2026-10-31-phase4-feedback-plan.md`. Branch `phase4-feedback`, nichts gep
 | 2 Kommentatoren-Farben | fertig | siehe git log | e2e: verschiedene Namen verschieden, gleicher Name gleich; Kontrast Initiale ≥ 5:1 |
 | 3+4 Versionsauswahl mittig, Datum | fertig (ein Commit, gleiche Stelle im Markup) | siehe git log | e2e: über dem Video, mittig, Datum bei aktueller und alter Version, Handy einzeilig. Verschiedene Upload-Daten nicht testbar (beide Versionen entstehen am selben Tag) |
 | 5+6 Erledigt und EDL nur Admin | fertig (ein Commit) | siehe git log | smoke: ohne Login 401, ohne CSRF 401, mit Login 200, Kunde liest done. e2e: Kunde ohne Knopf, mit Markierung, ohne EDL. Admin hakt per Klick ab, EDL-Download mit Markern |
+| 7 Player-Look mit Tempo | fertig | siehe git log | e2e: Play/Pause, Tempo-Menü per Maus und Tastatur, Tempo überlebt neue Quelle, Leertaste, Marker, Kartensprung ohne Autoplay, Tippen aus der Leiste, Ausblenden, Handy-Breite. Sichtprüfung per Screenshot. Safari und iPhone (Vollbild, Touch) offen |
 
 ## Entscheidungen ohne Max
 
@@ -20,3 +21,6 @@ Plan: `2026-10-31-phase4-feedback-plan.md`. Branch `phase4-feedback`, nichts gep
 - Punkt 3: Der Rückweg zum Projekt bleibt oben links in der alten Leiste. Die Leiste erscheint nur noch, wenn es einen Rückweg gibt.
 - Punkt 5: Ohne Login antwortet der Erledigt-Endpunkt mit 401 statt 403, wie alle anderen Admin-Routen (`require_admin()`). Der Filter „Erledigte ausblenden“ bleibt für Kunden.
 - Punkt 6: Der EDL-Knopf steht über der Kommentarliste neben „Erledigte ausblenden“, nicht im Composer.
+- Punkt 7: Die Leiste steckt in einer eigenen Datei `assets/player.js`, die Review-Logik bleibt in `app.js`. Keine Buchstaben-Kürzel wie auf der Homepage (k, m, f), denn ein Buchstabe startet jetzt einen Kommentar. Leertaste und Pfeile links/rechts (±5 s) gehen, wenn kein Feld und kein Knopf den Fokus hat.
+- Punkt 7: Ohne native Controls gibt es kein Download-Menü mehr. Ein Rechtsklick auf das Video ist gesperrt, als Ersatz für `controlslist="nodownload"`.
+- Punkt 7: Die Kommentar-Marker bleiben als eigene Leiste unter dem Video. Im Vollbild sind sie nicht sichtbar, wie bisher.

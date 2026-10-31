@@ -37,7 +37,7 @@
         <span class="review__date" id="version-date">hochgeladen am <?= e(date('d.m.Y', strtotime((string)$version['created_at']))) ?></span>
       </div>
       <div class="player">
-        <video id="player" controls playsinline preload="metadata" controlslist="nodownload"></video>
+        <video id="player" playsinline preload="metadata" controlslist="nodownload" tabindex="-1"></video>
       </div>
       <p class="error" id="player-error" hidden>Das Video lässt sich gerade nicht laden. Bitte lade die Seite neu.</p>
 
@@ -98,4 +98,5 @@
     'isAdmin'  => (bool)$isAdmin,
     'csrf'     => $csrf,
 ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
+<script src="<?= e(asset_url('player.js')) ?>" defer></script>
 <script src="<?= e(asset_url('app.js')) ?>" defer></script>

@@ -94,6 +94,12 @@ async function newContext(browser, opts = {}) {
   return ctx;
 }
 
+// Bildschirmfotos für die Sichtprüfung: E2E_SHOTS=<Ordner>.
+async function shot(page, name) {
+  if (!process.env.E2E_SHOTS) return;
+  await page.screenshot({ path: path.join(process.env.E2E_SHOTS, name + '.png') });
+}
+
 async function waitForVideo(page) {
   await page.waitForFunction(() => {
     const v = document.getElementById('player');
@@ -237,6 +243,85 @@ test('Punkte 5 und 6: Erledigt und EDL nur für den Admin', async ({ browser, ad
   const edl = fs.readFileSync(await dl.path(), 'utf8');
   check('Admin: EDL enthält die Marker', edl.includes('Anna: offen') && edl.includes('Anna: schon erledigt'));
   await apage.close();
+});
+
+test('Punkt 7: Player im Homepage-Look mit Tempo', async ({ browser, admin, csrf }) => {
+  const v = await createVideo(admin, csrf, { title: 'e2e-player' });
+  await addComment(admin, v.slug, 'Anna', 6, 'bei sechs');
+  const ctx = await newContext(browser);
+  const page = await ctx.newPage();
+  await page.goto(`${base}/r/${v.slug}`);
+  await waitForVideo(page);
+  check('keine nativen Controls', !(await page.evaluate(() => document.getElementById('player').controls)));
+  check('eigene Leiste da', await page.isVisible('.pc'));
+  await page.evaluate(() => { document.getElementById('player').muted = true; });
+
+  await page.click('.pc__play');
+  await page.waitForFunction(() => !document.getElementById('player').paused);
+  ok('Play-Knopf startet');
+  await page.click('.pc__play');
+  check('Play-Knopf pausiert', await page.evaluate(() => document.getElementById('player').paused));
+
+  await page.click('.pc__speedbtn');
+  check('Tempo-Menü offen', await page.isVisible('.pc__speedlist'));
+  await shot(page, 'p7-tempo-menue');
+  eq('acht Tempi', 8, await page.locator('.pc__speeditem').count());
+  eq('Tempi', '0,25× 0,5× 0,75× 1× 1,25× 1,5× 1,75× 2×',
+    (await page.$$eval('.pc__speeditem', (els) => els.map((e) => e.textContent))).join(' '));
+  await page.click('.pc__speeditem[data-speed="2"]');
+  eq('Tempo 2', 2, await page.evaluate(() => document.getElementById('player').playbackRate));
+  eq('Knopf zeigt 2×', '2×', (await page.textContent('.pc__speedbtn')).trim());
+  check('Menü zu', !(await page.isVisible('.pc__speedlist')));
+  await page.keyboard.press('Escape');
+  await page.click('.pc__speedbtn');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  eq('Tastatur: Pfeil hoch, Enter', 1.75, await page.evaluate(() => document.getElementById('player').playbackRate));
+
+  // Tempo überlebt eine neue Quelle (Token-Erneuerung).
+  await page.evaluate(() => { const p = document.getElementById('player'); p.load(); });
+  eq('Tempo nach neuer Quelle', 1.75, await page.evaluate(() => document.getElementById('player').playbackRate));
+
+  // Leertaste ohne Fokus in einem Feld.
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => !document.getElementById('player').paused);
+  ok('Leertaste spielt');
+  await page.keyboard.press('Space');
+  check('Leertaste pausiert', await page.evaluate(() => document.getElementById('player').paused));
+
+  // Marker und Karte springen weiter.
+  await page.waitForSelector('.marker');
+  ok('Marker sichtbar');
+  await page.click('.comment[data-t]');
+  await page.waitForFunction(() => Math.abs(document.getElementById('player').currentTime - 6) < 0.5);
+  ok('Karte springt zur Stelle');
+  check('Sprung startet nicht', await page.evaluate(() => document.getElementById('player').paused));
+
+  // Tippen startet weiter einen Kommentar, auch mit Fokus auf einem Knopf der Leiste.
+  await page.focus('.pc__play');
+  await page.keyboard.type('x');
+  eq('Tippen nach Klick in die Leiste', 'x', await page.inputValue('#body'));
+
+  // Leiste blendet während der Wiedergabe aus.
+  await page.fill('#body', '');
+  await page.evaluate(() => { document.activeElement.blur(); const p = document.getElementById('player'); p.playbackRate = 1; p.currentTime = 0; return p.play(); });
+  await page.mouse.move(5, 5);
+  await page.waitForFunction(() => document.querySelector('.player').classList.contains('pc-idle'), null, { timeout: 5000 });
+  ok('Leiste blendet aus');
+
+  check('Kontextmenü am Video gesperrt', await page.evaluate(() => {
+    const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    return !document.getElementById('player').dispatchEvent(e);
+  }));
+
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.evaluate(() => document.getElementById('player').pause());
+  await shot(page, 'p7-handy');
+  check('Handy: Leiste passt', await page.evaluate(() => {
+    const r = document.querySelector('.pc__row'); return r.scrollWidth <= r.clientWidth + 1;
+  }));
+  await ctx.close();
 });
 
 /* ---------- Start ---------- */

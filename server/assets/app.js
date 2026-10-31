@@ -214,6 +214,7 @@
     var v = $("player");
     if (!v) return;
     state.videoEl = v;
+    if (window.ReviewControls) window.ReviewControls.build(v, v.parentElement);
     v.addEventListener("loadedmetadata", function () {
       state.duration = v.duration || 0;
       renderMarkers();

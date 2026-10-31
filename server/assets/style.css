@@ -166,6 +166,160 @@ a.tile:hover .tile__title { color: var(--accent); }
   background: #000;
 }
 
+/* Bedienleiste im Look der Homepage (player.js, Vorbild .bunny-controls in
+   maxlamm.de), dazu das Tempo-Menü. */
+.player.pc-idle video { cursor: none; }
+.player video:focus { outline: none; } /* Fokus nur für Tastenkürzel */
+
+.pc {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  container-type: inline-size;
+  background: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.6));
+  opacity: 1;
+  transition: opacity 0.2s ease;
+}
+.player.pc-idle .pc { opacity: 0; pointer-events: none; }
+
+.pc__row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 44px;
+  padding: 0 0.25rem;
+  color: #fff;
+  font-size: 0.8rem;
+}
+
+.pc__btn {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: 0;
+  border-radius: 2px;
+  color: #fff;
+  cursor: pointer;
+}
+.pc__btn svg { width: 22px; height: 22px; }
+.pc__btn:focus-visible,
+.pc input[type="range"]:focus-visible,
+.pc__speeditem:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.pc__time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  padding: 0 0.25rem;
+}
+
+.pc input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  --p: 0%;
+}
+.pc__seek { flex: 1 1 auto; min-width: 0; }
+.pc__vol { flex: none; width: 72px; }
+.pc input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--accent) var(--p), rgba(255, 255, 255, 0.35) var(--p));
+}
+.pc input[type="range"]::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--accent) var(--p), rgba(255, 255, 255, 0.35) var(--p));
+}
+.pc input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.pc input[type="range"]::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.pc__speed { position: relative; flex: none; }
+.pc__speedbtn {
+  width: auto;
+  min-width: 44px;
+  padding: 0 0.4rem;
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.pc__speedlist {
+  position: absolute;
+  right: 0;
+  bottom: 44px;
+  min-width: 84px;
+  padding: 0.25rem 0;
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+}
+.pc__speedlist[hidden] { display: none; }
+.pc__speeditem {
+  display: block;
+  width: 100%;
+  padding: 0.35rem 0.9rem;
+  background: none;
+  border: 0;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  cursor: pointer;
+}
+.pc__speeditem:hover { background: var(--bg-raised); color: var(--text-white); }
+.pc__speeditem[aria-checked="true"] { color: var(--accent); font-weight: 600; }
+
+/* Schmale Player (Handy): Lautstärke-Regler und Gesamtdauer entfallen */
+@container (max-width: 420px) {
+  .pc__vol { display: none; }
+}
+@container (max-width: 340px) {
+  .pc__total { display: none; }
+}
+
+/* Wrapper-Vollbild: Video füllt den Bildschirm, die Leiste bleibt */
+.player.is-fullscreen {
+  width: 100%;
+  height: 100%;
+  padding-top: 0;
+  border-radius: 0;
+}
+.player.is-fullscreen video { object-fit: contain; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pc { transition: none; }
+}
+
 /* Markerleiste unter dem Player. Der Akzent gehört hierher: das ist die
    Stelle, an der die Anmerkungen im Bild sichtbar werden. */
 .markers { position: relative; height: 22px; margin: 0.75rem 2px 0; }
