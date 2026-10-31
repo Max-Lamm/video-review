@@ -74,7 +74,19 @@ code {
 }
 .review__back { color: var(--text-light); text-decoration: none; font-weight: 600; overflow-wrap: anywhere; }
 .review__back:hover { color: var(--text-white); }
-.review__version { width: auto; max-width: 100%; margin-left: auto; }
+/* Versionsauswahl und Datum mittig über dem Video: der Kunde sieht sofort,
+   welchen Stand er anschaut. */
+.review__stand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+  white-space: nowrap;
+}
+.review__version { width: auto; max-width: 100%; }
+.review__vlabel { color: var(--text-white); font-weight: 600; }
+.review__date { color: var(--text-light); font-size: 13px; font-variant-numeric: tabular-nums; }
 
 /* ---------- Kacheln der Projektseite ---------- */
 

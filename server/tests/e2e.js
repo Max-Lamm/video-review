@@ -174,6 +174,38 @@ test('Punkt 2: Kommentatoren-Kreise je Person gefärbt', async ({ browser, admin
   await ctx.close();
 });
 
+test('Punkte 3 und 4: Versionsauswahl mittig, Datum sichtbar', async ({ browser, admin, csrf }) => {
+  const v = await createVideo(admin, csrf, { title: 'e2e-versionen' });
+  const today = new Date().toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
+  const ctx = await newContext(browser);
+  const page = await ctx.newPage();
+  await page.goto(`${base}/r/${v.slug}`);
+  eq('eine Version: kein Auswahlfeld', 0, await page.locator('#version-select').count());
+  eq('eine Version: Datum', `hochgeladen am ${today}`, (await page.textContent('#version-date')).trim());
+
+  await newVersion(admin, csrf, v.id);
+  await page.goto(`${base}/r/${v.slug}`);
+  const sel = await page.locator('#version-select').boundingBox();
+  const player = await page.locator('.player').boundingBox();
+  const mid = (b) => b.x + b.width / 2;
+  check('Auswahl steht über dem Video', sel.y + sel.height <= player.y);
+  check('Auswahl mittig zum Video', Math.abs(mid(sel) - mid(player)) < sel.width / 2 + 120);
+  const stand = await page.locator('.review__stand').boundingBox();
+  check('Auswahl und Datum zusammen mittig', Math.abs(mid(stand) - mid(player)) < 2);
+  await page.selectOption('#version-select', '?v=1');
+  await page.waitForURL(/\?v=1$/);
+  eq('Version 1 gewählt', '?v=1', await page.inputValue('#version-select'));
+  check('Datum auch bei alter Version', (await page.textContent('#version-date')).includes(today));
+
+  await page.setViewportSize({ width: 375, height: 800 });
+  const h = (await page.locator('.review__stand').boundingBox()).height;
+  check('Handy: eine Zeile', h < 50);
+  const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+  check('Handy: kein seitliches Scrollen', sw <= 375);
+  await ctx.close();
+});
+
 /* ---------- Start ---------- */
 
 (async () => {

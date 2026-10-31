@@ -13,25 +13,28 @@
     <h1 class="page-title"><?= e($videoTitle) ?></h1>
   </div>
 
-  <?php if ($backUrl !== null || count($versions) > 1): ?>
+  <?php if ($backUrl !== null): ?>
     <div class="review__bar">
-      <?php if ($backUrl !== null): ?>
-        <a class="review__back" href="<?= e($backUrl) ?>">← <?= e($backTitle) ?></a>
-      <?php endif; ?>
-      <?php if (count($versions) > 1): ?>
-        <select id="version-select" class="review__version" aria-label="Version">
-          <?php foreach ($versions as $i => $v): ?>
-            <option value="<?= $i === 0 ? '' : '?v=' . (int)$v['number'] ?>"<?= (int)$v['number'] === (int)$version['number'] ? ' selected' : '' ?>>
-              Version v<?= (int)$v['number'] ?><?= $i === 0 ? ' (aktuell)' : '' ?>
-            </option>
-          <?php endforeach; ?>
-        </select>
-      <?php endif; ?>
+      <a class="review__back" href="<?= e($backUrl) ?>">← <?= e($backTitle) ?></a>
     </div>
   <?php endif; ?>
 
   <div class="review-grid">
     <div class="review-grid__main">
+      <div class="review__stand">
+        <?php if (count($versions) > 1): ?>
+          <select id="version-select" class="review__version" aria-label="Version">
+            <?php foreach ($versions as $i => $v): ?>
+              <option value="<?= $i === 0 ? '' : '?v=' . (int)$v['number'] ?>"<?= (int)$v['number'] === (int)$version['number'] ? ' selected' : '' ?>>
+                Version v<?= (int)$v['number'] ?><?= $i === 0 ? ' (aktuell)' : '' ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
+        <?php else: ?>
+          <span class="review__vlabel">Version v<?= (int)$version['number'] ?></span>
+        <?php endif; ?>
+        <span class="review__date" id="version-date">hochgeladen am <?= e(date('d.m.Y', strtotime((string)$version['created_at']))) ?></span>
+      </div>
       <div class="player">
         <video id="player" controls playsinline preload="metadata" controlslist="nodownload"></video>
       </div>
