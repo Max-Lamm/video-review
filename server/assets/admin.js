@@ -11,7 +11,7 @@
  * Papierkorb 't:<typ>:<id>'.
  */
 import { resumeUpload, initDrop, pickFiles, configureUploads } from './admin-upload.js';
-import { openUploadDialog, openNewVersionDialog, openProjectDialog, openVideoDialog, openMoveDialog, confirmDialog, configureDialogs } from './admin-dialogs.js';
+import { openUploadDialog, openNewVersionDialog, openProjectDialog, openVideoDialog, openMoveDialog, dropMove, confirmDialog, configureDialogs } from './admin-dialogs.js';
 import { $, h, icon, iconButton, toast, api, copyText, fmtDay, fmtDateTime } from './admin-ui.js';
 
 export const state = {
@@ -361,7 +361,7 @@ function check(item, label) {
 
 function videoRow(item) {
   const c = item.card;
-  return h('div', { class: rowClass(item, 'row--vid'), dataset: { key: item.key } },
+  return h('div', { class: rowClass(item, 'row--vid'), dataset: { key: item.key }, draggable: 'true' },
     videoThumb(c),
     check(item, c.title),
     h('span', { class: 'c-name' }, h('span', { class: 'c-label' },
@@ -526,7 +526,7 @@ function renderCrumbs() {
   if (name === 'home') { crumbs.replaceChildren(h('h1', { class: 'crumb crumb--static' }, 'Reviews')); return; }
   const title = state.data?.project?.title || '…';
   crumbs.replaceChildren(
-    h('button', { class: 'crumb', type: 'button', onclick: () => navigate('#/') }, 'Reviews'),
+    h('button', { class: 'crumb', type: 'button', dataset: { drop: 'single' }, onclick: () => navigate('#/') }, 'Reviews'),
     h('span', { class: 'crumb__sep' }, '/'),
     h('h1', { class: 'crumb crumb--static' }, title));
 }
@@ -595,6 +595,64 @@ function toggle(key) {
   state.selection.has(key) ? state.selection.delete(key) : state.selection.add(key);
   syncSelection();
 }
+
+/* ---------- Verschieben per Drag & Drop ---------- */
+
+// Eigener Typ, damit der Datei-Drop (admin-upload.js, reagiert nur auf
+// „Files“) ein internes Ziehen nie für einen Upload hält.
+const DRAG_TYPE = 'application/x-review-video';
+let dragVideos = null;
+let dropTarget = null;
+
+/** Ziel unter dem Zeiger: eine Projektzeile oder der Rückweg „Reviews“ (= Einzelnes Video). */
+function dropTargetAt(el) {
+  const t = el && el.closest && el.closest('.row--proj[data-key], .crumb[data-drop]');
+  if (!t) return null;
+  if (t.classList.contains('crumb')) return { el: t, to: null };
+  return { el: t, to: Number(t.dataset.key.slice(2)) };
+}
+
+function setDropTarget(el) {
+  if (dropTarget === el) return;
+  if (dropTarget) dropTarget.classList.remove('is-drop');
+  dropTarget = el;
+  if (el) el.classList.add('is-drop');
+}
+
+$('list').addEventListener('dragstart', (ev) => {
+  const row = ev.target.closest('.row--vid[data-key]');
+  if (!row || state.route.name === 'trash') return;
+  const key = row.dataset.key;
+  // Nur Klassen umschalten: Ein Neuaufbau der Liste würde das gezogene Element entfernen und das Ziehen abbrechen.
+  if (!state.selection.has(key)) { state.selection = new Set([key]); syncSelection(); }
+  dragVideos = selectedItems().filter((i) => i.type === 'video').map((i) => i.card);
+  ev.dataTransfer.setData(DRAG_TYPE, JSON.stringify(dragVideos.map((v) => v.id)));
+  ev.dataTransfer.effectAllowed = 'move';
+  const ghost = h('div', { class: 'drag-ghost' }, dragVideos.length === 1 ? dragVideos[0].title : plural(dragVideos.length, 'Video', 'Videos'));
+  document.body.append(ghost);
+  ev.dataTransfer.setDragImage(ghost, 12, 12);
+  setTimeout(() => ghost.remove(), 0);
+});
+$('list').addEventListener('dragend', () => { dragVideos = null; setDropTarget(null); });
+
+document.addEventListener('dragover', (ev) => {
+  if (!dragVideos) return;
+  const t = dropTargetAt(ev.target);
+  const valid = t && dragVideos.some((v) => (v.project_id ?? null) !== t.to);
+  setDropTarget(valid ? t.el : null);
+  if (!valid) return;
+  ev.preventDefault();
+  ev.dataTransfer.dropEffect = 'move';
+});
+document.addEventListener('drop', (ev) => {
+  if (!dragVideos) return;
+  ev.preventDefault();
+  const t = dropTargetAt(ev.target);
+  const videos = dragVideos;
+  dragVideos = null;
+  setDropTarget(null);
+  if (t) dropMove(videos, t.to);
+});
 
 /* ---------- Klicks und Tastatur ---------- */
 

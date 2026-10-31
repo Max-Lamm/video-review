@@ -456,6 +456,85 @@ test('Punkt 11: Aufrufe auf der Kachel', async ({ browser, admin, csrf }) => {
   await page.close();
 });
 
+test('Punkt 13: Videos per Drag & Drop verschieben', async ({ admin, csrf }) => {
+  const proj = await createProject(admin, csrf, { title: 'e2e-dnd-proj' });
+  const a = await createVideo(admin, csrf, { title: 'e2e-dnd-frei' });
+  const b = await createVideo(admin, csrf, { title: 'e2e-dnd-passwort', password: 'geheim-123' });
+  const inProject = async () => (await api(admin, null, 'GET', `/admin/projects/${proj.id}`)).body.videos.map((v) => v.title).sort();
+  const page = await admin.newPage();
+  await page.goto(`${base}/admin#/`);
+  const projRow = page.locator('.row--proj', { hasText: 'e2e-dnd-proj' });
+  await projRow.waitFor();
+
+  // Zuerst: Datei-Drop für den Upload geht weiter.
+  const before = (await api(admin, null, 'GET', '/admin/library')).body.videos.length;
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array(2048)], 'e2e-dropdatei.mp4', { type: 'video/mp4' }));
+    document.dispatchEvent(new DragEvent('dragenter', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    document.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    window.__dropOverlay = !document.getElementById('drop').hidden;
+    document.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  });
+  check('Datei-Drop zeigt die Fläche', await page.evaluate(() => window.__dropOverlay));
+  await page.waitForFunction(async (n) => (await (await fetch('/admin/library')).json()).videos.length > n, before, { timeout: 10000 });
+  ok('Datei-Drop legt ein Video an');
+
+  // Internes Ziehen zeigt die Upload-Fläche nicht.
+  await page.goto(`${base}/admin#/`);
+  await projRow.waitFor();
+  const rowA = page.locator('.row--vid', { hasText: 'e2e-dnd-frei' });
+  const dt = await page.evaluateHandle(() => new DataTransfer());
+  await rowA.dispatchEvent('dragstart', { dataTransfer: dt });
+  await projRow.dispatchEvent('dragover', { dataTransfer: dt });
+  check('internes Ziehen: keine Upload-Fläche', await page.evaluate(() => document.getElementById('drop').hidden));
+  check('internes Ziehen: Projekt als Ziel markiert', await projRow.evaluate((e) => e.classList.contains('is-drop')));
+  await rowA.dispatchEvent('dragend', { dataTransfer: dt });
+  check('Ziehen beendet: Markierung weg', !(await projRow.evaluate((e) => e.classList.contains('is-drop'))));
+
+  // Ohne Passwort: sofort verschoben.
+  await rowA.dragTo(projRow);
+  await page.waitForFunction(async (id) => (await (await fetch(`/admin/projects/${id}`)).json()).videos.length === 1, proj.id);
+  eq('frei: direkt im Projekt', 'e2e-dnd-frei', (await inProject()).join());
+  check('kein Dialog', !(await page.evaluate(() => document.getElementById('dlg').open)));
+
+  // Mit Passwort: Dialog mit Warnung und vorgewähltem Ziel.
+  await page.locator('.row--vid', { hasText: 'e2e-dnd-passwort' }).dragTo(projRow);
+  await page.waitForSelector('#mv-target');
+  eq('Dialog: Ziel vorgewählt', String(proj.id), await page.inputValue('#mv-target'));
+  check('Dialog: Warnung', (await page.textContent('.dlg__warn')).includes('ohne Passwort erreichbar'));
+  await page.click('dialog button[type="submit"]');
+  await page.waitForFunction(() => !document.getElementById('dlg').open);
+  eq('passwort: nach Bestätigung im Projekt', 'e2e-dnd-frei,e2e-dnd-passwort', (await inProject()).join());
+
+  // Im Projekt: auf „Reviews“ ziehen macht ein Einzelnes Video (immer mit Dialog).
+  await page.goto(`${base}/admin#/projekt/${proj.id}`);
+  const rowB = page.locator('.row--vid', { hasText: 'e2e-dnd-frei' });
+  await rowB.waitFor();
+  await rowB.dragTo(page.locator('.crumb[data-drop]'));
+  await page.waitForSelector('#mv-target');
+  eq('zurück: Ziel Einzelnes Video', '', await page.inputValue('#mv-target'));
+  await page.click('dialog button[type="submit"]');
+  await page.waitForFunction(() => !document.getElementById('dlg').open);
+  eq('zurück: nur noch eins im Projekt', 'e2e-dnd-passwort', (await inProject()).join());
+  check('Einzelvideo wieder in der Bibliothek', (await api(admin, null, 'GET', '/admin/library')).body.videos.some((v) => v.id === a.id));
+
+  // Mehrfachauswahl: alle gewählten Videos wandern mit.
+  const proj2 = await createProject(admin, csrf, { title: 'e2e-dnd-ziel2' });
+  await createVideo(admin, csrf, { title: 'e2e-dnd-multi-1' });
+  await createVideo(admin, csrf, { title: 'e2e-dnd-multi-2' });
+  await page.goto(`${base}/admin#/`);
+  const m1 = page.locator('.row--vid', { hasText: 'e2e-dnd-multi-1' });
+  const m2 = page.locator('.row--vid', { hasText: 'e2e-dnd-multi-2' });
+  await m1.waitFor();
+  await m1.locator('.c-check input').check();
+  await m2.locator('.c-check input').check();
+  await m1.dragTo(page.locator('.row--proj', { hasText: 'e2e-dnd-ziel2' }));
+  await page.waitForFunction(async (id) => (await (await fetch(`/admin/projects/${id}`)).json()).videos.length === 2, proj2.id);
+  ok('Mehrfachauswahl: beide verschoben');
+  await page.close();
+});
+
 /* ---------- Start ---------- */
 
 (async () => {

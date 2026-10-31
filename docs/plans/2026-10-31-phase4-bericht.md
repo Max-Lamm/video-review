@@ -1,6 +1,6 @@
 # Phase 4: Bericht Nachtlauf
 
-**Stand: weiter bei Punkt 13**
+**Stand: weiter bei Punkt Abschluss**
 
 Plan: `2026-10-31-phase4-feedback-plan.md`. Branch `phase4-feedback`, nichts gepusht, nichts deployt.
 
@@ -17,6 +17,7 @@ Plan: `2026-10-31-phase4-feedback-plan.md`. Branch `phase4-feedback`, nichts gep
 | 10 Links-Ansicht | fertig | siehe git log | smoke: ohne Login 401, Projekt, Video mit Projekttitel, Einzelvideo. e2e: Nav aktiv, Schloss, URL, Download, Aufrufe, Kopieren in die Zwischenablage, Sprung ins Projekt. Screenshot geprüft |
 | 11 Besucher-Count auf der Kachel | fertig | siehe git log | e2e: zwei Aufrufe ergeben „2“, ohne Aufrufe kein Badge, Kunden-Projektseite ohne Zähler. Screenshot geprüft |
 | 12 Hochkant-Entwurf | Entwurf auf Branch `phase4-hochkant` (`c43f3a7`), nicht in `phase4-feedback` | c43f3a7 | e2e: 16:9 unverändert (Breite und Verhältnis), 9:16 erkannt, passt ins Fenster, Kommentare rechts und breiter, Handy höchstens 65 % hoch und mittig. Screenshots geprüft |
+| 13 Drag & Drop verschieben | fertig | siehe git log | e2e: Datei-Drop lädt weiter hoch, internes Ziehen ohne Upload-Fläche, Ziel markiert, ohne Passwort sofort, mit Passwort Dialog mit Ziel und Warnung, zurück über „Reviews“, Mehrfachauswahl |
 
 ## Entscheidungen ohne Max
 
@@ -38,3 +39,6 @@ Plan: `2026-10-31-phase4-feedback-plan.md`. Branch `phase4-feedback`, nichts gep
 - Punkt 11: Das Badge steht nur in der Kachelansicht, denn die Liste zeigt die Aufrufe schon als Spalte. Es nutzt die vorhandene Klasse `.c-thumb__badge` aus `base.css`, ohne `base.css` zu ändern. Projektkacheln bekommen keine Zahl, weil Projektseiten keine Aufrufe zählen.
 - Punkt 12: Das Layout entsteht im Browser aus `videoWidth`/`videoHeight`. Bunny-Metadaten speichert die Datenbank nicht. Deshalb steht die Seite beim Laden kurz im 16:9-Kasten und springt dann um. Wenn du das Layout behalten willst, wäre der nächste Schritt: Breite und Höhe von Bunny in `versions` speichern und die Klasse schon im HTML setzen.
 - Punkt 12: Hochkant heißt Breite/Höhe unter 0,95. Quadratische Videos bleiben im 16:9-Kasten.
+- Punkt 13: Ohne Warnung verschiebt ein Drop sofort, mit Toast. Wenn sich am Passwort etwas ändert (Video wird ohne Passwort erreichbar oder verliert sein eigenes), öffnet sich der Verschieben-Dialog mit vorgewähltem Ziel. Die Warnungen sind dieselben wie im Dialog (eine gemeinsame Funktion `moveWarning`).
+- Punkt 13: Ziele sind Projektzeilen und -kacheln auf der Startseite. Im Projekt ist der Rückweg „Reviews“ oben ein Ziel und macht ein Einzelnes Video, wie in Transfer der Pfad. Der Weg zurück fragt immer per Dialog, weil das Video danach kein Passwort hat.
+- Punkt 13: Das README beschreibt Verschieben bisher nicht, deshalb dort keine Änderung.

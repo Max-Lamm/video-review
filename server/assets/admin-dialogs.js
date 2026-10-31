@@ -338,42 +338,76 @@ export async function openVideoDialog(videoId) {
 
 /* ---------- Verschieben ---------- */
 
-export async function openMoveDialog(videos) {
+/**
+ * Warnung zum Verschieben nach to (null = Einzelnes Video). Leer, wenn sich
+ * an Passwort und Erreichbarkeit nichts ändert. moving: Videos, die sich
+ * tatsächlich bewegen.
+ */
+function moveWarning(videos, to, projects) {
+  const moving = videos.filter((v) => (v.project_id ?? null) !== to);
+  let warn;
+  if (to === null) {
+    warn = moving.length ? 'Die Videos haben danach kein Passwort. Der Download bleibt wie bisher.' : 'Die Videos sind schon Einzelne Videos.';
+  } else if (!projects.find((p) => p.id === to)?.has_password) {
+    // Ziel ohne Passwort: geschützte Videos (eigenes oder vom Quellprojekt) werden frei.
+    const n = moving.filter((v) => v.has_password).length;
+    warn = n === 0 ? (moving.length ? '' : 'Die Videos liegen schon in diesem Projekt.')
+      : n === 1 ? '1 Video ist danach ohne Passwort erreichbar.'
+        : `${n} Videos sind danach ohne Passwort erreichbar.`;
+  } else {
+    const n = moving.filter((v) => v.project_id == null && v.has_password).length;
+    warn = n === 0 ? (moving.length ? '' : 'Die Videos liegen schon in diesem Projekt.')
+      : n === 1 ? '1 Video verliert sein eigenes Passwort und nutzt das Passwort des Projekts.'
+        : `${n} Videos verlieren ihr eigenes Passwort und nutzen das Passwort des Projekts.`;
+  }
+  return { moving, warn };
+}
+
+async function doMove(videos, to) {
+  const res = await api('/admin/videos/move', { method: 'POST', body: { ids: videos.map((v) => v.id), project_id: to } });
+  toast(`${plural(res.moved, 'Video', 'Videos')} verschoben`);
+  await load(true);
+}
+
+/**
+ * Verschieben per Drag & Drop. Ohne Warnung sofort, mit Warnung (Passwort
+ * fällt weg oder wechselt) über den Dialog mit vorgewähltem Ziel.
+ */
+export async function dropMove(videos, to) {
+  let projects = [];
+  try { projects = await allProjects(); } catch (e) { toast(e.message || String(e)); return; }
+  const { moving, warn } = moveWarning(videos, to, projects);
+  if (!moving.length) return;
+  if (warn) { await openMoveDialog(videos, to); return; }
+  try { await doMove(videos, to); } catch (e) { toast(e.message || String(e)); }
+}
+
+export async function openMoveDialog(videos, preset) {
   let projects = [];
   try { projects = await allProjects(); } catch (e) { toast(e.message || String(e)); return; }
   return openDialog((close) => {
     const inProj = videos.some((v) => v.project_id != null);
     const options = [['', 'Einzelnes Video'], ...projects.map((p) => [String(p.id), p.title])];
-    const target = select(options, inProj ? '' : (projects[0] ? String(projects[0].id) : ''), 'mv-target');
+    const initial = preset !== undefined ? (preset === null ? '' : String(preset))
+      : inProj ? '' : (projects[0] ? String(projects[0].id) : '');
+    const target = select(options, initial, 'mv-target');
     const warn = h('p', { class: 'dlg__warn', role: 'status' });
     const msg = h('p', { class: 'msg', role: 'alert' });
     const btns = buttons('Verschieben', close);
 
     const sync = () => {
       const to = target.value === '' ? null : Number(target.value);
-      const moving = videos.filter((v) => (v.project_id ?? null) !== to);
-      btns.ok.disabled = moving.length === 0;
-      if (to === null) {
-        warn.textContent = moving.length ? 'Die Videos haben danach kein Passwort. Der Download bleibt wie bisher.' : 'Die Videos sind schon Einzelne Videos.';
-      } else if (!projects.find((p) => p.id === to)?.has_password) {
-        // Ziel ohne Passwort: geschützte Videos (eigenes oder vom Quellprojekt) werden frei.
-        const n = moving.filter((v) => v.has_password).length;
-        warn.textContent = n === 0 ? (moving.length ? '' : 'Die Videos liegen schon in diesem Projekt.')
-          : n === 1 ? '1 Video ist danach ohne Passwort erreichbar.'
-            : `${n} Videos sind danach ohne Passwort erreichbar.`;
-      } else {
-        const n = moving.filter((v) => v.project_id == null && v.has_password).length;
-        warn.textContent = n === 0 ? (moving.length ? '' : 'Die Videos liegen schon in diesem Projekt.')
-          : n === 1 ? '1 Video verliert sein eigenes Passwort und nutzt das Passwort des Projekts.'
-            : `${n} Videos verlieren ihr eigenes Passwort und nutzen das Passwort des Projekts.`;
-      }
+      const r = moveWarning(videos, to, projects);
+      btns.ok.disabled = r.moving.length === 0;
+      warn.textContent = r.warn;
     };
     target.addEventListener('change', sync);
     sync();
 
     return [h('form', {
       onsubmit: submitForm(msg, btns.ok, async () => {
-        const res = await api('/admin/videos/move', { method: 'POST', body: { ids: videos.map((v) => v.id), project_id: target.value === '' ? null : Number(target.value) } });
+        const to = target.value === '' ? null : Number(target.value);
+        const res = await api('/admin/videos/move', { method: 'POST', body: { ids: videos.map((v) => v.id), project_id: to } });
         close(true);
         toast(`${plural(res.moved, 'Video', 'Videos')} verschoben`);
         await load(true);
