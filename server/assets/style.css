@@ -166,11 +166,12 @@ a.tile:hover .tile__title { color: var(--accent); }
 }
 
 /* Hochkant, Desktop: Kommentarfeld rechts oben, darunter die Liste. Die
-   Spalte bleibt lesbar schmal, Video und Kommentare stehen zusammen mittig. */
+   Spalte ist so breit wie bei 16:9 (höchstens 460 px), Video und Kommentare
+   stehen zusammen mittig. */
 .review.is-portrait .review-grid__side .composer { margin: 0 0 1rem; }
 @media (min-width: 901px) {
   .review.is-portrait .review-grid {
-    grid-template-columns: auto minmax(340px, 640px);
+    grid-template-columns: auto minmax(340px, 460px);
     justify-content: center;
   }
   .review.is-portrait .review-grid__side {

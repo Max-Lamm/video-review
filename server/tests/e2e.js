@@ -602,8 +602,8 @@ test('Punkt 12: Entwurf Hochkant-Layout', async ({ browser, admin, csrf }) => {
   check('9:16: passt ins Fenster', hp.y + hp.height <= 900);
   const side = await page.locator('.review-grid__side').boundingBox();
   check('9:16: Kommentare rechts daneben', side.x >= hp.x + hp.width);
-  check('9:16: Kommentare breiter als bei 16:9', side.width > 1280 - qm.width - 100);
-  check('9:16: Kommentarspalte höchstens 640 px', side.width <= 640.5);
+  check('9:16: Kommentare mindestens 340 px', side.width >= 340);
+  check('9:16: Kommentarspalte höchstens 460 px', side.width <= 460.5);
   const comp = await page.locator('.composer').boundingBox();
   check('9:16: Kommentarfeld rechts', comp.x >= hp.x + hp.width);
   check('9:16: Kommentarfeld sichtbar', comp.y + comp.height <= 900);
