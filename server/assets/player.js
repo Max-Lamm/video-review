@@ -313,7 +313,10 @@ window.ReviewControls = (function () {
     // selbst aus, am Regler gehören die Pfeile dem Regler.
     document.addEventListener("keydown", function (ev) {
       if (ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-      if (isField(ev.target)) return;
+      // Nach dem Spulen hat der Regler den Fokus. Er ignoriert die Leertaste,
+      // also spielt sie dort trotzdem. Die Pfeile bleiben beim Regler.
+      var onRange = ev.target && ev.target.matches && ev.target.matches("input[type=range]");
+      if (isField(ev.target) && !(onRange && ev.key === " ")) return;
       var handled = true;
       switch (ev.key) {
         case " ": togglePlay(); break;

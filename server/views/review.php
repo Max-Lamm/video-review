@@ -78,8 +78,8 @@
     <aside class="review-grid__side">
       <div class="filter">
         <span id="count"></span>
-        <?php if ($isAdmin): ?>
-          <?php /* Nur für den eingeloggten Betreiber, die Route prüft den Login selbst. */ ?>
+        <?php if ($isAdmin && $version['fps'] !== null): ?>
+          <?php /* Nur für den eingeloggten Betreiber, die Route prüft den Login selbst. Ohne fps antwortet sie mit 409. */ ?>
           <a class="btn btn--ghost" id="edl" href="/admin/versions/<?= (int)$version['id'] ?>/edl">EDL</a>
         <?php endif; ?>
         <button class="btn btn--ghost" id="toggle-done"></button>

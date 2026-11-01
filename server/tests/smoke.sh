@@ -241,10 +241,12 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     echo
     echo "Versionen"
     check "EDL ohne fps" 409 "$(auth_code "$BASE/admin/versions/$VER2/edl")"
+    check "Kundenseite als Admin: kein EDL-Knopf ohne fps" 0 "$(curl -s -b "$JAR" "$BASE/r/$VSLUG2" | grep -c 'id="edl"')"
     check "EDL unbekannte Version" 404 "$(auth_code "$BASE/admin/versions/999999/edl")"
     check "fps ungültig" 422 "$(post_code "/admin/versions/$VER2" '{"fps":0}')"
     check "fps von Hand" 200 "$(post_code "/admin/versions/$VER2" '{"fps":"29.97"}')"
     check "fps gespeichert" 29.97 "$(vfield "$VID2" versions.0.fps)"
+    check "Kundenseite als Admin: EDL-Knopf mit fps" 1 "$(curl -s -b "$JAR" "$BASE/r/$VSLUG2" | grep -c 'id="edl"')"
     check "fps danach fest" 422 "$(post_code "/admin/versions/$VER2" '{"fps":25}')"
     check "fps von Bunny nicht änderbar" 422 "$(post_code "/admin/versions/$VER1" '{"fps":30}')"
     check "EDL mit fps" 200 "$(auth_code "$BASE/admin/versions/$VER2/edl")"

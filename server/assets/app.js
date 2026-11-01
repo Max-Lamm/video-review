@@ -483,7 +483,9 @@
       if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
       if (ev.key.length !== 1 || ev.key === " ") return;
       var t = ev.target;
-      if (t && t.closest && t.closest("input, textarea, select, [contenteditable], dialog, .dlmenu")) return;
+      // Regler der Player-Leiste zählen nicht als Feld: Chrome fokussiert sie
+      // beim Spulen, danach soll Tippen trotzdem einen Kommentar starten.
+      if (t && t.closest && t.closest("input:not([type=range]), textarea, select, [contenteditable], dialog, .dlmenu")) return;
       $("body").focus();
     });
   }

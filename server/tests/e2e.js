@@ -313,6 +313,22 @@ test('Punkt 7: Player im Homepage-Look mit Tempo', async ({ browser, admin, csrf
   await page.keyboard.type('x');
   eq('Tippen nach Klick in die Leiste', 'x', await page.inputValue('#body'));
 
+  // Spulen in der Leiste, dann tippen: der Regler hat den Fokus, der Kommentar startet trotzdem.
+  await page.fill('#body', '');
+  await page.evaluate(() => { const p = document.getElementById('player'); p.pause(); p.playbackRate = 1; });
+  const seekBox = await page.locator('.pc__seek').boundingBox();
+  await page.mouse.click(seekBox.x + seekBox.width * 0.6, seekBox.y + seekBox.height / 2);
+  eq('Spulen: Regler hat den Fokus', 'INPUT', await page.evaluate(() => document.activeElement.tagName));
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => !document.getElementById('player').paused);
+  ok('Spulen: Leertaste spielt trotz Fokus auf dem Regler');
+  await page.keyboard.type('x');
+  eq('Spulen: Tippen schreibt in das Feld', 'x', await page.inputValue('#body'));
+  check('Spulen: Video pausiert', await page.evaluate(() => document.getElementById('player').paused));
+  const chip = await page.textContent('#chip');
+  const m = chip.match(/(\d+):(\d\d)/);
+  check(`Spulen: Zeitchip nahe 0:06 (${chip.trim()})`, m && Math.abs(Number(m[1]) * 60 + Number(m[2]) - 6) <= 2);
+
   // Leiste blendet während der Wiedergabe aus.
   await page.fill('#body', '');
   await page.evaluate(() => { document.activeElement.blur(); const p = document.getElementById('player'); p.playbackRate = 1; p.currentTime = 0; return p.play(); });
