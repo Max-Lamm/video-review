@@ -52,6 +52,9 @@ ffmpeg -loglevel error -f lavfi -i testsrc=duration=6:size=360x640:rate=25 \
   -f lavfi -i sine=frequency=440:duration=6 \
   -c:v libx264 -pix_fmt yuv420p -g 25 -c:a aac -shortest \
   -f hls -hls_time 2 -hls_playlist_type vod -hls_segment_filename "$HLSV/seg%03d.ts" "$HLSV/playlist.m3u8"
+# Vorschaubilder wie bei Bunny, im Seitenverhältnis des Videos.
+ffmpeg -loglevel error -f lavfi -i testsrc=size=640x360 -frames:v 1 "$HLS/thumbnail.jpg"
+ffmpeg -loglevel error -f lavfi -i testsrc=size=360x640 -frames:v 1 "$HLSV/thumbnail.jpg"
 
 FAKE_BUNNY_DB="$TMP/fake.json" \
   php -S "$FAKE" tests/fake_bunny.php > "$TMP/fake.log" 2>&1 &

@@ -87,7 +87,8 @@ async function newContext(browser, opts = {}) {
     const file = path.join(dir, name);
     if (!fs.existsSync(file)) return route.fulfill({ status: 404, body: '' });
     const type = name.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl'
-      : name.endsWith('.ts') ? 'video/mp2t' : 'application/octet-stream';
+      : name.endsWith('.ts') ? 'video/mp2t'
+      : name.endsWith('.jpg') ? 'image/jpeg' : 'application/octet-stream';
     return route.fulfill({ status: 200, contentType: type, body: fs.readFileSync(file),
       headers: { 'Access-Control-Allow-Origin': '*' } });
   });
@@ -612,6 +613,17 @@ test('Punkt 12: Entwurf Hochkant-Layout', async ({ browser, admin, csrf }) => {
   await page.waitForTimeout(300);
   await shot(page, 'p12-hoch-handy');
   await ctx.close();
+
+  // Wie auf dem iPhone: Das Video lädt vor dem Start keine Metadaten. Das
+  // Layout kommt dann allein aus dem Posterbild.
+  const ctx2 = await newContext(browser);
+  const page2 = await ctx2.newPage();
+  await page2.route('https://vz-fake.b-cdn.net/**/*.m3u8', (route) => route.abort());
+  await page2.goto(`${base}/r/${hoch.slug}`);
+  await page2.waitForFunction(() => document.querySelector('.review').classList.contains('is-portrait'));
+  eq('ohne Metadaten: keine Videobreite', 0, await page2.evaluate(() => document.getElementById('player').videoWidth));
+  ok('9:16 aus dem Poster erkannt');
+  await ctx2.close();
 });
 
 /* ---------- Start ---------- */

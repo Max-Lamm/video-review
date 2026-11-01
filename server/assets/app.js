@@ -234,6 +234,7 @@
     if (!v) return;
     state.videoEl = v;
     if (window.ReviewControls) window.ReviewControls.build(v, v.parentElement);
+    applyPosterAspect(v);
     v.addEventListener("loadedmetadata", function () {
       state.duration = v.duration || 0;
       applyAspect(v);
@@ -273,10 +274,21 @@
 
   // Entwurf Hochkant (Phase 4): Ist das Video höher als breit (9:16, 4:5),
   // bekommt die Seite ein eigenes Layout. 16:9 und quadratisch bleiben wie
-  // bisher. Das Verhältnis steht erst mit den Metadaten fest.
+  // bisher. Das Verhältnis kommt aus dem Poster, sonst aus den Metadaten.
   function applyAspect(v) {
-    var w = v.videoWidth;
-    var h = v.videoHeight;
+    applyRatio(v.videoWidth, v.videoHeight);
+  }
+  // iOS lädt die Metadaten oft erst beim Start. Das Posterbild hat dasselbe
+  // Seitenverhältnis wie das Video, so steht das Layout schon vorher fest.
+  function applyPosterAspect(v) {
+    if (!v.poster) return;
+    var img = new Image();
+    img.onload = function () {
+      if (!v.videoWidth) applyRatio(img.naturalWidth, img.naturalHeight);
+    };
+    img.src = v.poster;
+  }
+  function applyRatio(w, h) {
     if (!w || !h) return;
     var page = document.querySelector(".review");
     var portrait = w / h < 0.95;
