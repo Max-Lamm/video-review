@@ -7,16 +7,16 @@ Plan: `2026-10-31-phase4-feedback-plan.md`. Branch `phase4-feedback`, nichts gep
 | Punkt | Status | Commit | Geprüft |
 |---|---|---|---|
 | 0 Browser-Tests | fertig | `29640a2` | e2e grün im echten Chrome (H.264-HLS aus ffmpeg) |
-| 1 Tippen fokussiert | fertig | `0cfec23` | e2e: erstes Zeichen landet, Video pausiert, Kürzel/Leertaste/Namensfeld unberührt |
+| 1 Tippen fokussiert | fertig (Nachbesserung `f66d05f`) | `0cfec23` | e2e: erstes Zeichen landet, Video pausiert, Kürzel/Leertaste/Namensfeld unberührt |
 | 2 Kommentatoren-Farben | fertig | `11a1eca` | e2e: verschiedene Namen verschieden, gleicher Name gleich; Kontrast Initiale ≥ 5:1 |
 | 3+4 Versionsauswahl mittig, Datum | fertig (ein Commit, gleiche Stelle im Markup) | `aaaa878` | e2e: über dem Video, mittig, Datum bei aktueller und alter Version, Handy einzeilig. Verschiedene Upload-Daten nicht testbar (beide Versionen entstehen am selben Tag) |
-| 5+6 Erledigt und EDL nur Admin | fertig (ein Commit) | `e41bf12` | smoke: ohne Login 401, ohne CSRF 401, mit Login 200, Kunde liest done. e2e: Kunde ohne Knopf, mit Markierung, ohne EDL. Admin hakt per Klick ab, EDL-Download mit Markern |
+| 5+6 Erledigt und EDL nur Admin | fertig (ein Commit, Nachbesserung `f66d05f`) | `e41bf12` | smoke: ohne Login 401, ohne CSRF 401, mit Login 200, Kunde liest done. e2e: Kunde ohne Knopf, mit Markierung, ohne EDL. Admin hakt per Klick ab, EDL-Download mit Markern |
 | 7 Player-Look mit Tempo | fertig | `45816ee` | e2e: Play/Pause, Tempo-Menü per Maus und Tastatur, Tempo überlebt neue Quelle, Leertaste, Marker, Kartensprung ohne Autoplay, Tippen aus der Leiste, Ausblenden, Handy-Breite. Sichtprüfung per Screenshot. Safari und iPhone (Vollbild, Touch) offen |
 | 8 Download pro Video | fertig | `81659b1` | unit: alle 20 Kombinationen Projekt × Video, Parser, Migration auf altem Schema. smoke: Override setzen, ungültig 422, Kundenseite zeigt nur Original. e2e: Dialog zeigt „Wie Projekt (…)“, speichert. Migration gegen echte Alt-DB vom main-Code |
 | 9 Aktionen-Menü | fertig | `03b46e5` | e2e: Rechtsklick, Kopf mit Titel, Pfeiltasten, Escape, Knopf in Kacheln öffnet Dropdown am Knopf, Bearbeiten öffnet Dialog, Klick daneben schließt. Screenshot geprüft |
 | 10 Links-Ansicht | fertig | `888ae8e` | smoke: ohne Login 401, Projekt, Video mit Projekttitel, Einzelvideo. e2e: Nav aktiv, Schloss, URL, Download, Aufrufe, Kopieren in die Zwischenablage, Sprung ins Projekt. Screenshot geprüft |
 | 11 Besucher-Count auf der Kachel | fertig | `6f27abf` | e2e: zwei Aufrufe ergeben „2“, ohne Aufrufe kein Badge, Kunden-Projektseite ohne Zähler. Screenshot geprüft |
-| 12 Hochkant-Entwurf | Entwurf auf Branch `phase4-hochkant` (`c43f3a7`), nicht in `phase4-feedback` | `c43f3a7` | e2e: 16:9 unverändert (Breite und Verhältnis), 9:16 erkannt, passt ins Fenster, Kommentare rechts und breiter, Handy höchstens 65 % hoch und mittig. Screenshots geprüft |
+| 12 Hochkant-Entwurf | Entwurf auf Branch `phase4-hochkant` (`cdebcce`, auf den Endstand von `phase4-feedback` gesetzt, mergt ohne Konflikt), nicht in `phase4-feedback` | `cdebcce` | e2e: 16:9 unverändert (Breite und Verhältnis), 9:16 erkannt, passt ins Fenster, Kommentare rechts und breiter, Handy höchstens 65 % hoch und mittig. Screenshots geprüft |
 | 13 Drag & Drop verschieben | fertig (mit Nachbesserung, siehe unten) | `db73c13`, `e3699ce` | e2e: Datei-Drop lädt weiter hoch, internes Ziehen ohne Upload-Fläche, Ziel markiert, ohne Passwort sofort, mit Passwort Dialog mit Ziel und Warnung, zurück über „Reviews“, Mehrfachauswahl |
 
 ## Entscheidungen ohne Max
@@ -46,9 +46,15 @@ Plan: `2026-10-31-phase4-feedback-plan.md`. Branch `phase4-feedback`, nichts gep
 - Punkt 13, Nachbesserung: Während Bunny ein Video verarbeitet, lädt der Admin alle 5 Sekunden neu. Ein Neuaufbau mitten im Ziehen bricht das Ziehen ab. Das Nachladen wartet jetzt, solange gezogen wird (wie in Transfer).
 - Punkt 13, bitte von Hand prüfen: Ziehen auf ein Projekt, das weit oben steht, während die Quelle weit unten steht. Der Browser scrollt beim Ziehen am Fensterrand selbst. Das konnte der Test nicht nachstellen.
 
+## Nachbesserungen nach der Schlussprüfung (`f66d05f`)
+
+- Punkt 1 und 7 zusammen: Chrome fokussiert die Zeitleiste beim Spulen. Danach startete Tippen keinen Kommentar, weil die Zeitleiste ein `input` ist. Regler zählen jetzt nicht als Feld. Die Leertaste spielt auch, wenn der Regler den Fokus hat. Neuer Browser-Test: spulen auf 60 %, Leertaste, tippen, Zeitchip bei 0:06.
+- Punkt 6: Der EDL-Knopf erscheint nur, wenn die Version eine Framerate hat. Ohne fps hätte er eine 409-Fehlerseite geöffnet. Wie in der Admin-Liste. Zwei neue Smoke-Tests.
+- Punkt 12: `phase4-hochkant` neu auf den Endstand gesetzt. Vorher hätte der Merge in `e2e.js` einen Konflikt erzeugt.
+
 ## Testlauf am Ende
 
-Branch `phase4-feedback`: 199 Unit-Tests, 357 Smoke-Tests, 100 Browser-Tests, alle grün. Der Browser-Test lief zweimal hintereinander grün. Baseline vorher: 164 Unit, 342 Smoke, kein Browser-Test.
+Branch `phase4-feedback`: 199 Unit-Tests, 359 Smoke-Tests, 105 Browser-Tests, alle grün. Branch `phase4-hochkant`: 199, 359, 116, alle grün. Baseline vorher: 164 Unit, 342 Smoke, kein Browser-Test.
 
 ## Bitte von Hand prüfen
 
