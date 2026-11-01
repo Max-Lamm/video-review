@@ -295,6 +295,18 @@
     page.classList.toggle("is-portrait", portrait);
     if (portrait) page.style.setProperty("--ratio", String(w / h));
     else page.style.removeProperty("--ratio");
+    placeComposer(portrait);
+  }
+  // Bei Hochkant steht das Video in voller Höhe links, unter ihm ist kein
+  // Platz. Das Kommentarfeld wandert deshalb rechts über die Liste. Auf dem
+  // Handy bleibt die Reihenfolge gleich, die Liste folgt ohnehin darunter.
+  function placeComposer(portrait) {
+    var composer = document.querySelector(".composer");
+    var side = document.querySelector(".review-grid__side");
+    var main = document.querySelector(".review-grid__main");
+    if (!composer || !side || !main) return;
+    if (portrait && composer.parentElement !== side) side.insertBefore(composer, side.firstChild);
+    if (!portrait && composer.parentElement !== main) main.appendChild(composer);
   }
 
   // Springt zur Stelle, startet die Wiedergabe aber NICHT — wie in Frame.io.

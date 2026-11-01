@@ -160,10 +160,27 @@ a.tile:hover .tile__title { color: var(--accent); }
   margin: 0 auto;
 }
 @media (min-width: 901px) {
-  .review.is-portrait .review-grid { grid-template-columns: auto minmax(340px, 1fr); }
   .review.is-portrait .review-grid__main { width: max(320px, calc((100vh - 17rem) * var(--ratio))); }
   .review.is-portrait .player { width: 100%; }
   .review.is-portrait .review__stand { flex-wrap: wrap; white-space: normal; }
+}
+
+/* Hochkant, Desktop: Kommentarfeld rechts oben, darunter die Liste. Die
+   Spalte bleibt lesbar schmal, Video und Kommentare stehen zusammen mittig. */
+.review.is-portrait .review-grid__side .composer { margin: 0 0 1rem; }
+@media (min-width: 901px) {
+  .review.is-portrait .review-grid {
+    grid-template-columns: auto minmax(340px, 640px);
+    justify-content: center;
+  }
+  .review.is-portrait .review-grid__side {
+    position: sticky;
+    top: 1rem;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 2rem);
+  }
+  .review.is-portrait .comments { max-height: none; flex: 1 1 auto; min-height: 0; }
 }
 
 /* ---------- Player ---------- */

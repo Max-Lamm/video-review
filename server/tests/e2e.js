@@ -603,6 +603,14 @@ test('Punkt 12: Entwurf Hochkant-Layout', async ({ browser, admin, csrf }) => {
   const side = await page.locator('.review-grid__side').boundingBox();
   check('9:16: Kommentare rechts daneben', side.x >= hp.x + hp.width);
   check('9:16: Kommentare breiter als bei 16:9', side.width > 1280 - qm.width - 100);
+  check('9:16: Kommentarspalte höchstens 640 px', side.width <= 640.5);
+  const comp = await page.locator('.composer').boundingBox();
+  check('9:16: Kommentarfeld rechts', comp.x >= hp.x + hp.width);
+  check('9:16: Kommentarfeld sichtbar', comp.y + comp.height <= 900);
+  check('9:16: Kommentarfeld über der Liste', comp.y < (await page.locator('#comments').boundingBox()).y);
+  await page.keyboard.type('x');
+  eq('9:16: Tippen landet im Feld', 'x', await page.inputValue('#body'));
+  await page.fill('#body', '');
   await shot(page, 'p12-hoch-desktop');
 
   await page.setViewportSize({ width: 375, height: 800 });
@@ -610,6 +618,9 @@ test('Punkt 12: Entwurf Hochkant-Layout', async ({ browser, admin, csrf }) => {
   check('Handy: Video höchstens 65 % hoch', mp.height <= 800 * 0.65 + 1);
   check('Handy: mittig', Math.abs((mp.x + mp.width / 2) - 375 / 2) < 20);
   check('Handy: kein seitliches Scrollen', (await page.evaluate(() => document.documentElement.scrollWidth)) <= 375);
+  const mc = await page.locator('.composer').boundingBox();
+  check('Handy: Kommentarfeld unter dem Video', mc.y >= mp.y + mp.height);
+  check('Handy: Kommentarfeld über der Liste', mc.y < (await page.locator('#comments').boundingBox()).y);
   await page.waitForTimeout(300);
   await shot(page, 'p12-hoch-handy');
   await ctx.close();
