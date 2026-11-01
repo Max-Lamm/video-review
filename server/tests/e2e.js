@@ -190,6 +190,21 @@ test('Punkt 2: Kommentatoren-Kreise je Person gefärbt', async ({ browser, admin
   await ctx.close();
 });
 
+test('Punkt 2: gleicher Hash, trotzdem verschiedene Farben', async ({ browser, admin, csrf }) => {
+  // „Max #1“ und „Herbert“ landen im Hash auf derselben Farbe (Live, 2026-11-01).
+  const v = await createVideo(admin, csrf, { title: 'e2e-farben-kollision' });
+  await addComment(admin, v.slug, 'Max #1', 1, 'eins');
+  await addComment(admin, v.slug, 'Herbert', 2, 'zwei');
+  await addComment(admin, v.slug, 'Peter', 3, 'drei');
+  const ctx = await newContext(browser);
+  const page = await ctx.newPage();
+  await page.goto(`${base}/r/${v.slug}`);
+  await page.waitForSelector('.comment');
+  const bgs = await page.$$eval('.comment__avatar', (els) => els.map((e) => getComputedStyle(e).backgroundColor));
+  eq('drei verschiedene Farben', 3, new Set(bgs).size);
+  await ctx.close();
+});
+
 test('Punkte 3 und 4: Versionsauswahl mittig, Datum sichtbar', async ({ browser, admin, csrf }) => {
   const v = await createVideo(admin, csrf, { title: 'e2e-versionen' });
   const today = new Date().toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });

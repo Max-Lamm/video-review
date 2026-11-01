@@ -63,14 +63,33 @@
     } catch (e) { return ""; }
   }
 
-  // Jede Person bekommt eine feste Farbe für ihren Kreis. Die Farbe hängt nur
-  // am Namen, so sieht jeder Kunde auf jedem Gerät dieselbe Zuordnung.
+  // Jede Person bekommt eine Farbe für ihren Kreis. Der Startwert hängt am
+  // Namen. Ist die Farbe im Video schon vergeben, nimmt die Person die nächste
+  // freie. Wer zuerst kommentiert hat, wählt zuerst, so bleibt die Zuordnung
+  // beim Neuladen gleich. Erst ab neun Personen wiederholt sich eine Farbe.
   var AVATAR_COLORS = 8;
-  function avatarColor(name) {
-    var key = String(name || "").trim().toLowerCase();
+  function avatarKey(name) {
+    return String(name || "").trim().toLowerCase();
+  }
+  function avatarHash(key) {
     var h = 0;
     for (var i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
     return h % AVATAR_COLORS;
+  }
+  function avatarColors(comments) {
+    var map = {}, used = {}, count = 0;
+    comments.slice().sort(function (a, b) { return a.id - b.id; }).forEach(function (c) {
+      var key = avatarKey(c.author);
+      if (key in map) return;
+      var col = avatarHash(key);
+      if (count < AVATAR_COLORS) {
+        while (used[col]) col = (col + 1) % AVATAR_COLORS;
+      }
+      map[key] = col;
+      used[col] = true;
+      count++;
+    });
+    return map;
   }
 
   function api(path, opts) {
@@ -238,6 +257,15 @@
       });
       v.addEventListener("play", renewIfDue);
       v.addEventListener("seeking", renewIfDue);
+      // Safari lädt bei preload="metadata" kein Bild, der Player bleibt
+      // schwarz (Live, 2026-11-01). Ein Sprung knapp hinter den Anfang lässt
+      // Safari das erste Segment holen und den ersten Frame malen. Chrome
+      // mit hls.js zeigt den Frame von selbst.
+      v.addEventListener("loadedmetadata", function () {
+        if (v.paused && v.currentTime === 0) {
+          try { v.currentTime = 0.001; } catch (e) { /* zu früh */ }
+        }
+      });
       attachSource(BOOT.videoUrl, null, false);
       scheduleRenewal(BOOT.videoTtl);
       return;
@@ -280,12 +308,13 @@
     } else if (!list.length) {
       wrap.innerHTML = '<p class="muted">Alle Kommentare sind erledigt.</p>';
     } else {
+      var colors = avatarColors(state.comments);
       wrap.innerHTML = list.map(function (c) {
         var initial = esc((c.author || "?").trim().charAt(0).toUpperCase());
         var expanded = !!state.expanded[c.id];
         return '<article class="comment' + (c.done ? " is-done" : "") + (c.t != null ? " is-seekable" : "") +
           '" data-id="' + c.id + '"' + (c.t != null ? ' data-t="' + Number(c.t) + '"' : '') + '>' +
-          '<div class="comment__avatar avatar--c' + avatarColor(c.author) + '">' + initial + '</div>' +
+          '<div class="comment__avatar avatar--c' + colors[avatarKey(c.author)] + '">' + initial + '</div>' +
           '<div class="comment__main">' +
             '<div class="comment__head">' +
               (c.t != null ? '<button class="seek" data-seek="' + Number(c.t) + '">' + fmtTime(c.t) + '</button>' : '') +
