@@ -286,6 +286,10 @@ function render_player(string $vslug, ?string $projectSlug): never {
         'backTitle' => $projectSlug !== null ? $project['title'] : null,
         'videoUrl'  => bunny_signed_playlist($version['bunny_guid']),
         'videoTtl'  => (int)config()['VIDEO_URL_TTL'],
+        // Safari malt bei preload="metadata" keinen Frame, der Player bliebe
+        // schwarz. Das Bunny-Thumbnail füllt ihn bis zum Start, wie auf der
+        // Homepage und auf den Kacheln.
+        'posterUrl' => thumbnail_url($version),
         // Der Betreiber sieht im Review zusätzlich Löschen-Knöpfe an den
         // Kommentaren, so wie im Original.
         'isAdmin'   => is_admin(),

@@ -37,7 +37,7 @@
         <span class="review__date" id="version-date">hochgeladen am <?= e(date('d.m.Y', strtotime((string)$version['created_at']))) ?></span>
       </div>
       <div class="player">
-        <video id="player" playsinline preload="metadata" controlslist="nodownload" tabindex="-1"></video>
+        <video id="player" playsinline preload="metadata"<?php if ($posterUrl !== null): ?> poster="<?= e($posterUrl) ?>"<?php endif; ?> controlslist="nodownload" tabindex="-1"></video>
       </div>
       <p class="error" id="player-error" hidden>Das Video lässt sich gerade nicht laden. Bitte lade die Seite neu.</p>
 

@@ -257,15 +257,6 @@
       });
       v.addEventListener("play", renewIfDue);
       v.addEventListener("seeking", renewIfDue);
-      // Safari lädt bei preload="metadata" kein Bild, der Player bleibt
-      // schwarz (Live, 2026-11-01). Ein Sprung knapp hinter den Anfang lässt
-      // Safari das erste Segment holen und den ersten Frame malen. Chrome
-      // mit hls.js zeigt den Frame von selbst.
-      v.addEventListener("loadedmetadata", function () {
-        if (v.paused && v.currentTime === 0) {
-          try { v.currentTime = 0.001; } catch (e) { /* zu früh */ }
-        }
-      });
       attachSource(BOOT.videoUrl, null, false);
       scheduleRenewal(BOOT.videoTtl);
       return;

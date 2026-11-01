@@ -241,6 +241,7 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     echo
     echo "Versionen"
     check "EDL ohne fps" 409 "$(auth_code "$BASE/admin/versions/$VER2/edl")"
+    check "Kundenseite: Poster aus dem Bunny-Thumbnail" 1 "$(curl -s -b "$JAR" "$BASE/r/$VSLUG2" | grep -c '<video id="player"[^>]*poster="https://[^"]*/thumbnail.jpg')"
     check "Kundenseite als Admin: kein EDL-Knopf ohne fps" 0 "$(curl -s -b "$JAR" "$BASE/r/$VSLUG2" | grep -c 'id="edl"')"
     check "EDL unbekannte Version" 404 "$(auth_code "$BASE/admin/versions/999999/edl")"
     check "fps ungültig" 422 "$(post_code "/admin/versions/$VER2" '{"fps":0}')"
