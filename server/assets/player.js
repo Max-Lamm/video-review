@@ -2,7 +2,10 @@
    Bedienleiste des Players im Look der Homepage.
 
    Nachbau von buildBunnyControls() aus maxlamm.de (assets/js/main.js),
-   ergänzt um ein Tempo-Menü. Die Review-Logik (Pause beim Tippen, Marker,
+   ergänzt um ein Tempo-Menü und ein Timecode-Feld. Die Leiste liegt unter
+   dem Video und überlagert es nicht: oben der Regler, darunter die Marker
+   (von app.js), darunter die Bedienzeile. Nur im Vollbild liegt sie über dem
+   Bild und blendet sich aus. Die Review-Logik (Pause beim Tippen, Marker,
    Token-Erneuerung) bleibt in app.js. Buchstaben-Kürzel wie auf der
    Homepage (k, m, f) gibt es hier bewusst nicht: Ein Buchstabe startet
    einen Kommentar.
@@ -14,7 +17,8 @@ window.ReviewControls = (function () {
 
   var T = {
     play: "Abspielen", pause: "Pause", mute: "Ton aus", unmute: "Ton an",
-    volume: "Lautstärke", seek: "Position", speed: "Tempo",
+    volume: "Lautstärke", seek: "Position", speed: "Tempo", timecode: "Timecode",
+    tcHint: "Timecode eingeben, Enter springt",
     fs: "Vollbild", fsExit: "Vollbild beenden"
   };
 
@@ -26,15 +30,6 @@ window.ReviewControls = (function () {
     fs: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     fsExit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
   };
-
-  function fmt(sec) {
-    if (!isFinite(sec) || sec < 0) sec = 0;
-    sec = Math.floor(sec);
-    var h = Math.floor(sec / 3600);
-    var m = Math.floor((sec % 3600) / 60);
-    var ss = String(sec % 60).padStart(2, "0");
-    return h > 0 ? h + ":" + String(m).padStart(2, "0") + ":" + ss : m + ":" + ss;
-  }
 
   function speedLabel(r) {
     return String(r).replace(".", ",") + "×";
@@ -67,24 +62,26 @@ window.ReviewControls = (function () {
     return !!(t && t.closest && t.closest("input, textarea, select, button, a, [contenteditable], dialog"));
   }
 
-  /** Baut die Leiste in wrapper. Ergebnis: { togglePlay, setSpeed }. */
-  function build(video, wrapper) {
-    var fsRequest = wrapper.requestFullscreen || wrapper.webkitRequestFullscreen;
+  /**
+   * Baut die Leiste in opts.bar.
+   *   opts.stage    Videofläche, trägt den großen Play-Knopf
+   *   opts.bar      Leiste unter dem Video
+   *   opts.markers  Marker-Element von app.js, wandert zwischen Regler und Bedienzeile
+   *   opts.fsTarget Element, das ins Vollbild geht (Video, Leiste und Marker zusammen)
+   *   opts.fps      Framerate oder null
+   * Ergebnis: { togglePlay, setSpeed, seekTo }.
+   */
+  function build(video, opts) {
+    var stage = opts.stage;
+    var bar = opts.bar;
+    var target = opts.fsTarget;
+    var fps = opts.fps || null;
+    var fsRequest = target.requestFullscreen || target.webkitRequestFullscreen;
     var fsElement = function () { return document.fullscreenElement || document.webkitFullscreenElement; };
 
     var root = el("div", "pc");
-    var row = el("div", "pc__row");
-    root.appendChild(row);
 
-    var playBtn = button("pc__play");
-    row.appendChild(playBtn);
-
-    var time = el("span", "pc__time");
-    var cur = el("span");
-    var total = el("span", "pc__total");
-    time.append(cur, total);
-    row.appendChild(time);
-
+    var seekRow = el("div", "pc__seekrow");
     var seek = el("input", "pc__seek");
     seek.type = "range";
     seek.min = "0";
@@ -92,7 +89,20 @@ window.ReviewControls = (function () {
     seek.step = "any";
     seek.value = "0";
     seek.setAttribute("aria-label", T.seek);
-    row.appendChild(seek);
+    seekRow.appendChild(seek);
+    root.appendChild(seekRow);
+
+    if (opts.markers) root.appendChild(opts.markers);
+
+    var row = el("div", "pc__row");
+    root.appendChild(row);
+    var left = el("div", "pc__left");
+    var middle = el("div", "pc__middle");
+    var right = el("div", "pc__right");
+    row.append(left, middle, right);
+
+    var playBtn = button("pc__play");
+    left.appendChild(playBtn);
 
     var speedWrap = el("div", "pc__speed");
     var speedBtn = button("pc__speedbtn");
@@ -111,10 +121,10 @@ window.ReviewControls = (function () {
       speedList.appendChild(item);
     });
     speedWrap.append(speedBtn, speedList);
-    row.appendChild(speedWrap);
+    left.appendChild(speedWrap);
 
     var muteBtn = button("pc__mute");
-    row.appendChild(muteBtn);
+    left.appendChild(muteBtn);
 
     var vol = null;
     if (canSetVolume(video)) {
@@ -124,13 +134,30 @@ window.ReviewControls = (function () {
       vol.max = "1";
       vol.step = "0.05";
       vol.setAttribute("aria-label", T.volume);
-      row.appendChild(vol);
+      left.appendChild(vol);
     }
 
-    var fsBtn = button("pc__fs");
-    row.appendChild(fsBtn);
+    var tc = el("input", "pc__tc");
+    tc.id = "tc";
+    tc.type = "text";
+    tc.spellcheck = false;
+    tc.autocomplete = "off";
+    tc.setAttribute("aria-label", T.timecode);
+    tc.title = T.tcHint;
+    middle.appendChild(tc);
 
-    wrapper.appendChild(root);
+    var fsBtn = button("pc__fs");
+    right.appendChild(fsBtn);
+
+    // Großer Play-Knopf im Bild, nur bis zum ersten Start.
+    var big = el("button", "pc__big");
+    big.type = "button";
+    big.id = "bigplay";
+    big.setAttribute("aria-label", T.play);
+    big.innerHTML = ICONS.play;
+    stage.appendChild(big);
+
+    bar.appendChild(root);
 
     /* ----- Zustand in die Leiste spiegeln ----- */
     var setFill = function (e, ratio) {
@@ -138,20 +165,23 @@ window.ReviewControls = (function () {
     };
     var scrubbing = false;
 
+    function duration() { return isFinite(video.duration) ? video.duration : 0; }
+
     function syncPlay() {
       var paused = video.paused;
       playBtn.innerHTML = paused ? ICONS.play : ICONS.pause;
       playBtn.setAttribute("aria-label", paused ? T.play : T.pause);
     }
     function syncTime() {
-      var d = isFinite(video.duration) ? video.duration : 0;
+      var d = duration();
       var t = video.currentTime || 0;
-      cur.textContent = fmt(t);
-      total.textContent = " / " + fmt(d);
+      var now = window.ReviewTime.format(t, fps);
+      // Während der Eingabe bleibt der getippte Wert stehen.
+      if (document.activeElement !== tc) tc.value = now;
       seek.max = String(d);
       if (!scrubbing) seek.value = String(t);
       setFill(seek, d ? t / d : 0);
-      seek.setAttribute("aria-valuetext", fmt(t) + " / " + fmt(d));
+      seek.setAttribute("aria-valuetext", now + " / " + window.ReviewTime.format(d, fps));
     }
     function syncVolume() {
       var silent = video.muted || video.volume === 0;
@@ -171,10 +201,11 @@ window.ReviewControls = (function () {
       });
     }
     function syncFs() {
-      var on = fsElement() === wrapper;
-      wrapper.classList.toggle("is-fullscreen", on);
+      var on = fsElement() === target;
+      target.classList.toggle("is-fullscreen", on);
       fsBtn.innerHTML = on ? ICONS.fsExit : ICONS.fs;
       fsBtn.setAttribute("aria-label", on ? T.fsExit : T.fs);
+      if (on) activity(); else setIdle(false);
     }
 
     /* ----- Aktionen ----- */
@@ -194,7 +225,7 @@ window.ReviewControls = (function () {
         var x = (document.exitFullscreen || document.webkitExitFullscreen).call(document);
         if (x && x.catch) x.catch(function () {});
       } else if (fsRequest) {
-        var r = fsRequest.call(wrapper);
+        var r = fsRequest.call(target);
         if (r && r.catch) r.catch(function () {});
       } else if (video.webkitEnterFullscreen) {
         video.webkitEnterFullscreen(); // iPhone: Apples Player übernimmt
@@ -208,8 +239,16 @@ window.ReviewControls = (function () {
       syncSpeed();
     }
     function seekBy(delta) {
-      var d = isFinite(video.duration) ? video.duration : 0;
+      var d = duration();
       video.currentTime = Math.max(0, Math.min(d || Infinity, video.currentTime + delta));
+    }
+    // Springt zur Stelle und startet die Wiedergabe nicht, wie in Frame.io.
+    function seekTo(t) {
+      try {
+        video.pause();
+        video.currentTime = t;
+      } catch (e) { /* Metadaten noch nicht geladen */ }
+      syncTime();
     }
 
     function setSpeedOpen(open) {
@@ -222,6 +261,8 @@ window.ReviewControls = (function () {
     }
 
     playBtn.addEventListener("click", togglePlay);
+    big.addEventListener("click", togglePlay);
+    video.addEventListener("play", function () { big.hidden = true; }, { once: true });
     muteBtn.addEventListener("click", toggleMute);
     fsBtn.addEventListener("click", toggleFullscreen);
     speedBtn.addEventListener("click", function () { setSpeedOpen(speedList.hidden); });
@@ -265,6 +306,36 @@ window.ReviewControls = (function () {
       });
     }
 
+    /* ----- Timecode-Feld ----- */
+    // Fokus pausiert und markiert den Inhalt. Enter springt, Esc und
+    // Verlassen stellen die laufende Anzeige wieder her.
+    function markBad(bad) {
+      tc.classList.toggle("bad", bad);
+      if (bad) tc.setAttribute("aria-invalid", "true"); else tc.removeAttribute("aria-invalid");
+    }
+    tc.addEventListener("focus", function () {
+      video.pause();
+      tc.select();
+    });
+    tc.addEventListener("input", function () { markBad(false); });
+    tc.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" && !ev.isComposing) {
+        ev.preventDefault();
+        var s = window.ReviewTime.parse(tc.value, fps, duration());
+        if (s === null) { markBad(true); return; }
+        markBad(false);
+        seekTo(s);
+        tc.blur();
+      } else if (ev.key === "Escape") {
+        ev.preventDefault();
+        tc.blur();
+      }
+    });
+    tc.addEventListener("blur", function () {
+      markBad(false);
+      syncTime();
+    });
+
     ["play", "pause", "ended"].forEach(function (e) { video.addEventListener(e, syncPlay); });
     ["timeupdate", "durationchange", "loadedmetadata", "seeked"].forEach(function (e) { video.addEventListener(e, syncTime); });
     video.addEventListener("volumechange", syncVolume);
@@ -275,7 +346,7 @@ window.ReviewControls = (function () {
     video.addEventListener("contextmenu", function (ev) { ev.preventDefault(); });
 
     /* ----- Klick/Tap auf die Fläche ----- */
-    // Touch: ist die Leiste weg, blendet der erste Tap sie nur ein.
+    // Touch: ist die Leiste weg (nur im Vollbild), blendet der erste Tap sie nur ein.
     var idle = false;
     var tapOnlyShows = false;
     video.addEventListener("pointerdown", function (e) { tapOnlyShows = idle && e.pointerType === "touch"; });
@@ -284,17 +355,17 @@ window.ReviewControls = (function () {
       togglePlay();
     });
 
-    /* ----- Ausblenden nach 2,5 s ohne Aktivität (nur während der Wiedergabe) ----- */
+    /* ----- Ausblenden nach 2,5 s ohne Aktivität (nur im Vollbild und nur bei Wiedergabe) ----- */
     var hideTimer = null;
     var lastPointer = "mouse"; // auf Touch bleibt :hover nach dem Tap hängen
     function setIdle(v) {
       idle = v;
-      wrapper.classList.toggle("pc-idle", v);
+      target.classList.toggle("pc-idle", v);
     }
     function scheduleHide() {
       clearTimeout(hideTimer);
       hideTimer = setTimeout(function () {
-        if (video.paused || video.ended || !speedList.hidden) return;
+        if (fsElement() !== target || video.paused || video.ended || !speedList.hidden) return;
         if ((lastPointer !== "touch" && root.matches(":hover")) || root.querySelector(":focus-visible")) { scheduleHide(); return; }
         setIdle(true);
       }, 2500);
@@ -304,7 +375,7 @@ window.ReviewControls = (function () {
       setIdle(false);
       scheduleHide();
     }
-    ["pointermove", "pointerdown", "keydown", "focusin"].forEach(function (e) { wrapper.addEventListener(e, activity); });
+    ["pointermove", "pointerdown", "keydown", "focusin"].forEach(function (e) { target.addEventListener(e, activity); });
     ["play", "pause", "ended"].forEach(function (e) { video.addEventListener(e, activity); });
 
     /* ----- Tastatur ----- */
@@ -328,7 +399,7 @@ window.ReviewControls = (function () {
     });
 
     syncPlay(); syncTime(); syncVolume(); syncSpeed(); syncFs();
-    return { togglePlay: togglePlay, setSpeed: setSpeed };
+    return { togglePlay: togglePlay, setSpeed: setSpeed, seekTo: seekTo };
   }
 
   return { build: build, SPEEDS: SPEEDS };

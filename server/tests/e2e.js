@@ -346,12 +346,13 @@ test('Punkt 7: Player im Homepage-Look mit Tempo', async ({ browser, admin, csrf
   const m = chip.match(/(\d+):(\d\d)/);
   check(`Spulen: Zeitchip nahe 0:06 (${chip.trim()})`, m && Math.abs(Number(m[1]) * 60 + Number(m[2]) - 6) <= 2);
 
-  // Leiste blendet während der Wiedergabe aus.
+  // Außerhalb des Vollbilds bleibt die Leiste immer sichtbar.
   await page.fill('#body', '');
   await page.evaluate(() => { document.activeElement.blur(); const p = document.getElementById('player'); p.playbackRate = 1; p.currentTime = 0; return p.play(); });
   await page.mouse.move(5, 5);
-  await page.waitForFunction(() => document.querySelector('.player').classList.contains('pc-idle'), null, { timeout: 5000 });
-  ok('Leiste blendet aus');
+  await page.waitForTimeout(3300);
+  check('Leiste bleibt sichtbar, auch bei Wiedergabe', await page.evaluate(() =>
+    !document.querySelector('.review-main').classList.contains('pc-idle') && getComputedStyle(document.querySelector('.pc')).opacity === '1'));
 
   check('Kontextmenü am Video gesperrt', await page.evaluate(() => {
     const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
@@ -641,6 +642,114 @@ test('Punkt 12: Layout mit fester Höhe, Spalte und Burger-Menü', async ({ brow
   await page.goto(`${base}/admin`);
   eq('Admin-Login: Kopfzeile bleibt', 1, await page.locator('header.topbar').count());
   await ctx.close();
+});
+
+test('Punkt 14: Bedienleiste unter dem Video und Timecode-Eingabe', async ({ browser, admin, csrf }) => {
+  const v = await createVideo(admin, csrf, { title: 'e2e-leiste' });
+  await addComment(admin, v.slug, 'Anna', 6, 'bei sechs');
+  const ctx = await newContext(browser);
+  const page = await ctx.newPage();
+  await page.goto(`${base}/r/${v.slug}`);
+  await waitForVideo(page);
+  await page.waitForSelector('.marker');
+  await page.evaluate(() => { document.getElementById('player').muted = true; });
+  const cur = () => page.evaluate(() => document.getElementById('player').currentTime);
+  const paused = () => page.evaluate(() => document.getElementById('player').paused);
+  const bad = () => page.evaluate(() => document.getElementById('tc').classList.contains('bad'));
+  const jump = async (txt) => { await page.click('#tc'); await page.fill('#tc', txt); await page.press('#tc', 'Enter'); };
+
+  // Aufbau: Leiste unter dem Video, Reihenfolge Regler, Marker, Bedienzeile.
+  const stage = await page.locator('#stage').boundingBox();
+  const bar = await page.locator('#bar').boundingBox();
+  check('Leiste liegt unter dem Video', bar.y >= stage.y + stage.height - 1);
+  check('Reihenfolge: Regler, Marker, Bedienzeile', await page.evaluate(() => {
+    const q = (sel) => document.querySelector('#bar ' + sel);
+    const before = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    return before(q('.pc__seek'), q('#markers')) && before(q('#markers'), q('.pc__row'));
+  }));
+
+  // Marker stehen bündig zur Position auf dem Regler.
+  const seek = await page.locator('.pc__seek').boundingBox();
+  const mk = await page.locator('.marker').first().boundingBox();
+  const want = seek.x + seek.width * 6 / 10;
+  check(`Marker bündig zur Position (${Math.abs(mk.x + mk.width / 2 - want).toFixed(1)} px daneben)`, Math.abs(mk.x + mk.width / 2 - want) <= 2);
+
+  // Timecode: Anzeige und Eingabe.
+  eq('Timecode zeigt den Start', '01:00:00:00', await page.inputValue('#tc'));
+  await jump('01:00:03:00');
+  await page.waitForFunction(() => Math.abs(document.getElementById('player').currentTime - 3) < 0.05);
+  ok('voller Timecode springt');
+  check('Sprung startet nicht', await paused());
+  check('Anzeige folgt dem Sprung', await until(async () => (await page.inputValue('#tc')) === '01:00:03:00'));
+  await jump('0:05');
+  await page.waitForFunction(() => Math.abs(document.getElementById('player').currentTime - 5) < 0.05);
+  ok('M:SS springt');
+  await jump('7');
+  await page.waitForFunction(() => Math.abs(document.getElementById('player').currentTime - 7) < 0.05);
+  ok('Sekunden springen');
+  await jump('abc');
+  check('Unsinn: roter Rahmen', await bad());
+  check('Unsinn: kein Sprung', Math.abs((await cur()) - 7) < 0.05);
+  await page.press('#tc', 'Escape');
+  check('Esc: Rahmen weg', !(await bad()));
+  check('Esc: alter Wert zurück', await until(async () => (await page.inputValue('#tc')) === '01:00:07:00'));
+  await jump('99:00');
+  check('hinter dem Ende: roter Rahmen', await bad());
+  check('hinter dem Ende: kein Sprung', Math.abs((await cur()) - 7) < 0.05);
+  await page.press('#tc', 'Escape');
+
+  // Tippen im Feld startet keinen Kommentar, Enter dort sendet nichts.
+  await page.click('#tc');
+  await page.keyboard.type('xyz');
+  eq('Tippen im Timecode-Feld: Fokus bleibt', 'tc', await page.evaluate(() => document.activeElement.id));
+  eq('Tippen im Timecode-Feld: Kommentarfeld leer', '', await page.inputValue('#body'));
+  await page.keyboard.press('Enter');
+  eq('Enter im Timecode-Feld: kein neuer Kommentar', 1, await page.locator('.comment').count());
+  await page.keyboard.press('Escape');
+
+  // Großer Play-Knopf nur vor dem ersten Start.
+  check('Play-Knopf im Bild vor dem Start', await page.isVisible('#bigplay'));
+  await page.click('.pc__play');
+  await page.waitForFunction(() => !document.getElementById('player').paused);
+  await page.click('.pc__play');
+  check('Play-Knopf nach dem Pausieren weg', !(await page.isVisible('#bigplay')));
+
+  // Vollbild: nur dort liegt die Leiste über dem Bild und blendet aus.
+  await page.click('.pc__fs');
+  await page.waitForFunction(() => document.fullscreenElement === document.querySelector('.review-main'), null, { timeout: 5000 });
+  ok('Vollbild zeigt die linke Spalte');
+  await page.waitForFunction(() => document.querySelector('.review-main').classList.contains('is-fullscreen'));
+  ok('Vollbild: Klasse gesetzt');
+  await page.evaluate(() => document.getElementById('player').play());
+  await page.mouse.move(100, 100);
+  await page.mouse.move(120, 120);
+  await page.waitForFunction(() => document.querySelector('.review-main').classList.contains('pc-idle'), null, { timeout: 6000 });
+  ok('Vollbild: Leiste blendet aus');
+  await page.mouse.move(300, 300);
+  await page.waitForFunction(() => !document.querySelector('.review-main').classList.contains('pc-idle'));
+  ok('Vollbild: Bewegung blendet ein');
+  await page.evaluate(() => document.exitFullscreen());
+  await page.waitForFunction(() => !document.fullscreenElement);
+  await page.waitForFunction(() => !document.querySelector('.review-main').classList.contains('is-fullscreen'));
+  ok('nach dem Vollbild: Klasse weg');
+  await ctx.close();
+
+  // Ohne Framerate: M:SS, die Eingabe lehnt Frames ab.
+  const ohne = await createVideo(admin, csrf, { title: 'e2e-leiste-ohne-fps' }, { fps: 0 });
+  const ctx2 = await newContext(browser);
+  const p2 = await ctx2.newPage();
+  await p2.goto(`${base}/r/${ohne.slug}`);
+  await waitForVideo(p2);
+  eq('ohne Framerate: Anzeige M:SS', '0:00', await p2.inputValue('#tc'));
+  await p2.click('#tc');
+  await p2.fill('#tc', '01:00:03:00');
+  await p2.press('#tc', 'Enter');
+  check('ohne Framerate: Frames abgelehnt', await p2.evaluate(() => document.getElementById('tc').classList.contains('bad')));
+  await p2.fill('#tc', '0:04');
+  await p2.press('#tc', 'Enter');
+  await p2.waitForFunction(() => Math.abs(document.getElementById('player').currentTime - 4) < 0.05);
+  ok('ohne Framerate: M:SS springt');
+  await ctx2.close();
 });
 
 /* ---------- Start ---------- */

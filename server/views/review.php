@@ -75,7 +75,6 @@
 
       <div class="player-bar" id="bar">
         <div class="markers" id="markers">
-          <div class="markers__track"></div>
           <div class="bubble" id="bubble" hidden></div>
         </div>
       </div>

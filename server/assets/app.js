@@ -234,7 +234,15 @@
     var v = $("player");
     if (!v) return;
     state.videoEl = v;
-    if (window.ReviewControls) window.ReviewControls.build(v, v.parentElement);
+    if (window.ReviewControls) {
+      window.ReviewControls.build(v, {
+        stage: $("stage"),
+        bar: $("bar"),
+        markers: $("markers"),
+        fsTarget: document.querySelector(".review-main"),
+        fps: BOOT.fps
+      });
+    }
     applyPosterAspect(v);
     v.addEventListener("loadedmetadata", function () {
       state.duration = v.duration || 0;
@@ -471,12 +479,14 @@
     bar.querySelectorAll(".marker").forEach(function (m) { m.remove(); });
     if (!state.duration) return;
 
+    var colors = avatarColors(state.comments);
     state.comments.forEach(function (c) {
       if (c.t == null) return;
       if (state.hideDone && c.done) return;
       var pct = Math.min(100, Math.max(0, (Number(c.t) / state.duration) * 100));
       var dot = document.createElement("button");
-      dot.className = "marker" + (c.done ? " is-done" : "");
+      dot.className = "marker avatar--c" + colors[avatarKey(c.author)] + (c.done ? " is-done" : "");
+      dot.textContent = (c.author || "?").trim().charAt(0).toUpperCase();
       dot.style.left = pct + "%";
       dot.setAttribute("aria-label", fmtTime(c.t) + ", " + (c.author || ""));
 

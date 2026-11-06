@@ -167,7 +167,7 @@ a.tile:hover .tile__title { color: var(--accent); }
 .review-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #000; }
 .stage { position: relative; flex: 1 1 auto; min-height: 0; }
 .stage .error { position: absolute; left: 0; right: 0; top: 50%; margin: 0; text-align: center; }
-.player-bar { flex: none; padding: 4px 14px 8px; background: #000; }
+.player-bar { flex: none; padding: 2px 14px 4px; background: #000; }
 
 .review-side {
   display: flex; flex-direction: column;
@@ -221,32 +221,23 @@ a.tile:hover .tile__title { color: var(--accent); }
 }
 
 /* Bedienleiste im Look der Homepage (player.js, Vorbild .bunny-controls in
-   maxlamm.de), dazu das Tempo-Menü. */
-.player.pc-idle video { cursor: none; }
+   maxlamm.de), dazu das Tempo-Menü. Sie liegt unter dem Video: oben der
+   Regler, darunter die Marker, darunter die Bedienzeile. */
+.review-main.pc-idle video { cursor: none; }
 .player video:focus { outline: none; } /* Fokus nur für Tastenkürzel */
 
-.pc {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 2;
-  container-type: inline-size;
-  background: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.6));
-  opacity: 1;
-  transition: opacity 0.2s ease;
-}
-.player.pc-idle .pc { opacity: 0; pointer-events: none; }
+.pc { color: #fff; }
 
 .pc__row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 0.25rem;
-  height: 44px;
-  padding: 0 0.25rem;
-  color: #fff;
+  height: 42px;
   font-size: 0.8rem;
 }
+.pc__left, .pc__right { display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
+.pc__right { justify-content: flex-end; }
 
 .pc__btn {
   flex: none;
@@ -270,12 +261,47 @@ a.tile:hover .tile__title { color: var(--accent); }
   outline-offset: 1px;
 }
 
-.pc__time {
-  flex: none;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  padding: 0 0.25rem;
+/* Großer Play-Knopf im Bild, nur bis zum ersten Start. */
+.pc__big {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.55);
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  cursor: pointer;
+  transition: background var(--transition);
 }
+.pc__big:hover { background: rgba(0, 0, 0, 0.75); }
+.pc__big svg { width: 30px; height: 30px; }
+
+/* Timecode in der Mitte, auch als Eingabe. */
+.pc input.pc__tc {
+  width: 118px;
+  min-height: 0;
+  height: auto;
+  padding: 3px 8px;
+  text-align: center;
+  font: inherit;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+  color: var(--text-white);
+  background: var(--bg-dark);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+}
+.pc input.pc__tc:hover { border-color: #555; }
+.pc input.pc__tc:focus { border-color: var(--text-light); }
+.pc input.pc__tc.bad { border-color: var(--accent); }
 
 .pc input[type="range"] {
   -webkit-appearance: none;
@@ -288,7 +314,8 @@ a.tile:hover .tile__title { color: var(--accent); }
   cursor: pointer;
   --p: 0%;
 }
-.pc__seek { flex: 1 1 auto; min-width: 0; }
+.pc__seekrow { padding: 0; }
+.pc input.pc__seek { display: block; width: 100%; height: 16px; }
 .pc__vol { flex: none; width: 72px; }
 .pc input[type="range"]::-webkit-slider-runnable-track {
   height: 4px;
@@ -316,6 +343,10 @@ a.tile:hover .tile__title { color: var(--accent); }
   border-radius: 50%;
   background: var(--accent);
 }
+/* Der Regler hat einen schmalen weißen Griff. So stimmt die Mitte des Griffs
+   auf 1 px mit der Position der Marker darunter überein. */
+.pc input.pc__seek::-webkit-slider-thumb { width: 2px; height: 14px; margin-top: -5px; border-radius: 0; background: #fff; }
+.pc input.pc__seek::-moz-range-thumb { width: 2px; height: 14px; border-radius: 0; background: #fff; }
 
 .pc__speed { position: relative; flex: none; }
 .pc__speedbtn {
@@ -328,8 +359,9 @@ a.tile:hover .tile__title { color: var(--accent); }
 }
 .pc__speedlist {
   position: absolute;
-  right: 0;
-  bottom: 44px;
+  left: 0;
+  bottom: 42px;
+  z-index: 6;
   min-width: 84px;
   padding: 0.25rem 0;
   background: var(--bg-card);
@@ -353,56 +385,58 @@ a.tile:hover .tile__title { color: var(--accent); }
 .pc__speeditem:hover { background: var(--bg-raised); color: var(--text-white); }
 .pc__speeditem[aria-checked="true"] { color: var(--accent); font-weight: 600; }
 
-/* Schmale Player (Handy): Lautstärke-Regler und Gesamtdauer entfallen */
-@container (max-width: 420px) {
+/* Handy: kein Lautstärke-Regler, der Ton läuft über die Hardware-Tasten. */
+@media (max-width: 759px) {
   .pc__vol { display: none; }
 }
-@container (max-width: 340px) {
-  .pc__total { display: none; }
-}
 
-/* Wrapper-Vollbild: Video füllt den Bildschirm, die Leiste bleibt */
-.player.is-fullscreen {
-  width: 100%;
-  height: 100%;
-  padding-top: 0;
-  border-radius: 0;
+/* Vollbild: Video, Leiste und Marker gehen gemeinsam auf den Bildschirm. Nur
+   dort liegt die Leiste über dem Bild und blendet sich bei Wiedergabe aus. */
+.review-main.is-fullscreen .stage { position: absolute; inset: 0; }
+.review-main.is-fullscreen .player-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  padding: 28px 14px 8px;
+  background: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.65));
+  transition: opacity 0.2s ease;
 }
-.player.is-fullscreen video { object-fit: contain; }
+.review-main.is-fullscreen.pc-idle .player-bar { opacity: 0; pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .pc { transition: none; }
+  .player-bar { transition: none; }
 }
 
-/* Markerleiste unter dem Player. Der Akzent gehört hierher: das ist die
-   Stelle, an der die Anmerkungen im Bild sichtbar werden. */
-.markers { position: relative; height: 22px; margin: 0 2px; }
-.markers__track {
-  position: absolute;
-  left: 0; right: 0; top: 9px;
-  height: 3px;
-  background: var(--bg-raised);
-  border-radius: 2px;
-}
+/* Marker direkt unter dem Regler: ein Kreis mit der Initiale in der Farbe der
+   Person. Die Position stimmt mit dem Regler überein. */
+.markers { position: relative; height: 22px; }
 .marker {
   position: absolute;
-  top: 3px;
-  width: 15px; height: 15px;
-  margin-left: -7.5px;
+  top: 2px;
+  width: 18px; height: 18px;
+  margin-left: -9px;
   padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
   border-radius: 50%;
-  background: var(--accent);
-  border: 2px solid var(--bg);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
   cursor: pointer;
   transition: transform var(--transition);
 }
-.marker:hover, .marker:focus-visible { transform: scale(1.35); outline: none; }
-.marker.is-done { background: var(--text-light); }
+.marker:hover, .marker:focus-visible { transform: scale(1.25); z-index: 2; }
+.marker:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.marker.is-done { opacity: 0.35; }
 
 /* Sprechblase über der Leiste. Sie ragt kurz ins Bild. */
 .bubble {
   position: absolute;
-  bottom: 28px;
+  bottom: 46px;
   z-index: 5;
   width: max-content;
   max-width: min(22rem, 100%);
