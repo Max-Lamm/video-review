@@ -1062,6 +1062,169 @@ test('Punkt 18: Handy quer, zwei Spalten und das Textfeld im Fenster', async ({ 
   await ctx.close();
 });
 
+test('Timecode: Anzeige und Eingabe stimmen mit der EDL überein', async ({ browser, admin, csrf }) => {
+  for (const fps of [25, 23.976]) {
+    const v = await createVideo(admin, csrf, { title: 'e2e-tc-' + fps }, { fps });
+    const zeiten = [5.48, 7.0, 3.2];
+    for (const t of zeiten) await addComment(admin, v.slug, 'Anna', t, 'tc ' + t);
+    const edl = await (await admin.request.get(`${base}/admin/versions/${v.version_id}/edl`)).text();
+    const ctx = await newContext(browser);
+    const page = await ctx.newPage();
+    await page.goto(`${base}/r/${v.slug}`);
+    check(`${fps} fps: ReviewTime ist geladen`, await page.evaluate(() => !!window.ReviewTime));
+    for (const t of zeiten) {
+      const tc = await page.evaluate(([x, f]) => window.ReviewTime.format(x, f), [t, fps]);
+      // Das Quell-In ist die fünfte Spalte. Das Marker-Ende in der Spalte danach darf nicht zählen.
+      const inPunkte = edl.split('\n').filter((z) => /\bV\s+C\b/.test(z)).map((z) => z.trim().split(/\s+/)[4]);
+      check(`${fps} fps: ${t} s ist ${tc}, wie in der EDL`, inPunkte.includes(tc));
+      const zurueck = await page.evaluate(([s, f]) => window.ReviewTime.parse(s, f, 60), [tc, fps]);
+      check(`${fps} fps: ${tc} zurück ergibt ${t} s`, zurueck !== null && Math.abs(zurueck - t) <= 0.5 / fps + 1e-9);
+    }
+    await ctx.close();
+  }
+
+  const ctx = await newContext(browser);
+  const page = await ctx.newPage();
+  const v = await createVideo(admin, csrf, { title: 'e2e-tc-fest' });
+  await page.goto(`${base}/r/${v.slug}`);
+  const f = (...a) => page.evaluate(([x, y]) => window.ReviewTime.format(x, y), a);
+  const p = (...a) => page.evaluate(([s, fp, d]) => window.ReviewTime.parse(s, fp, d), a);
+  eq('format 0 s bei 25 fps', '01:00:00:00', await f(0, 25));
+  eq('format 7 s bei 25 fps', '01:00:07:00', await f(7, 25));
+  eq('format ohne Framerate', '0:07', await f(7, null));
+  eq('format ohne Framerate über einer Stunde', '1:02:05', await f(3725, null));
+  check('parse voller Timecode', Math.abs((await p('01:00:07:12', 25, 60)) - 7.48) < 1e-9);
+  eq('parse Minuten und Sekunden', 31, await p('0:31', 25, 60));
+  eq('parse Sekunden', 12, await p('12', 25, 60));
+  eq('parse Frames ohne Framerate', null, await p('01:00:07:12', null, 60));
+  eq('parse vor dem Start', null, await p('00:59:00:00', 25, 60));
+  eq('parse hinter dem Ende', null, await p('99:00', 25, 60));
+  eq('parse Frame-Teil zu groß', null, await p('01:00:07:25', 25, 60));
+  eq('parse Unsinn', null, await p('abc', 25, 60));
+  await ctx.close();
+});
+
+test('Nachprüfung: Popup bleibt in niedrigen Fenstern im Fenster', async ({ browser, admin, csrf }) => {
+  const v = await createVideo(admin, csrf, { title: 'e2e-popup-niedrig' });
+  const fenster = [
+    { width: 667, height: 375, touch: true },
+    { width: 844, height: 390, touch: true },
+    { width: 568, height: 320, touch: true },
+    { width: 1190, height: 400, touch: false },
+    { width: 1190, height: 560, touch: false },
+  ];
+  for (const f of fenster) {
+    const name = `${f.width} x ${f.height}`;
+    const ctx = await newContext(browser, { viewport: { width: f.width, height: f.height }, hasTouch: f.touch, isMobile: f.touch });
+    const page = await ctx.newPage();
+    await page.goto(`${base}/r/${v.slug}`);
+    await waitForVideo(page);
+    await page.click('#body');
+    await page.keyboard.type('Hallo');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#who:not([hidden])');
+    const pruefe = async (zustand) => {
+      const b = await page.locator('#who').boundingBox();
+      check(`${name} ${zustand}: Popup liegt im Fenster`, b.x >= 0 && b.y >= 0 && b.x + b.width <= f.width + 0.5 && b.y + b.height <= f.height + 0.5);
+      check(`${name} ${zustand}: Schließen-Knopf ist erreichbar`, await page.evaluate(() => {
+        const r = document.getElementById('who-close').getBoundingClientRect();
+        return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === document.getElementById('who-close');
+      }));
+    };
+    await pruefe('ohne Fehler');
+    if (f.width === 667) await shot(page, 'nach-popup-quer');
+    await page.click('#who-save');
+    await page.waitForSelector('#who-error:not([hidden])');
+    await pruefe('mit Fehler');
+    await page.locator('#who-save').scrollIntoViewIfNeeded();
+    const s = await page.locator('#who-save').boundingBox();
+    check(`${name}: Senden-Knopf erreichbar`, s.y >= 0 && s.y + s.height <= f.height + 0.5);
+    await ctx.close();
+  }
+});
+
+test('Nachprüfung: wiederhergestellter Entwurf zeigt die wahre Stelle', async ({ browser, admin, csrf }) => {
+  const v = await createVideo(admin, csrf, { title: 'e2e-entwurf' });
+  const ctx = await newContext(browser);
+  await ctx.addInitScript(() => { localStorage.setItem('mgr_name', 'Eva'); localStorage.setItem('mgr_email', 'eva@example.com'); });
+  const page = await ctx.newPage();
+  await page.goto(`${base}/r/${v.slug}`);
+  await waitForVideo(page);
+  for (const text of ['maxlamm.de', 'Impressum', 'Datenschutz', 'AGB']) {
+    eq(`Menü: ${text} öffnet einen neuen Tab`, '_blank', await page.locator('#menu a', { hasText: text }).getAttribute('target'));
+  }
+  await page.click('#body');
+  await page.keyboard.type('entwurf');
+  await page.goto(`${base}/assets/logo.png`);
+  await page.goBack();
+  await until(async () => (await page.inputValue('#body')) === 'entwurf');
+  eq('Entwurf ist wieder da', 'entwurf', await page.inputValue('#body'));
+  check('Chip ist eingefroren', await page.evaluate(() => document.getElementById('chip').classList.contains('is-frozen')));
+  eq('Chip sagt Allgemein', 'Allgemein', await page.locator('#chip .timechip__t').textContent());
+  await ctx.close();
+});
+
+test('Nachprüfung: Text aus der Sendezeit bleibt erhalten', async ({ browser, admin, csrf }) => {
+  const v = await createVideo(admin, csrf, { title: 'e2e-sendezeit' });
+  const ctx = await newContext(browser);
+  await ctx.addInitScript(() => { localStorage.setItem('mgr_name', 'Eva'); localStorage.setItem('mgr_email', 'eva@example.com'); });
+  const page = await ctx.newPage();
+  await page.route('**/comments', async (route) => {
+    if (route.request().method() === 'POST') await new Promise((r) => setTimeout(r, 800));
+    await route.continue();
+  });
+  await page.goto(`${base}/r/${v.slug}`);
+  await waitForVideo(page);
+  await page.click('#body');
+  await page.keyboard.type('erster');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type(' zweiter');
+  await page.waitForSelector('.comment');
+  eq('Gesendet wurde nur der erste Text', 'erster', (await page.locator('.comment .comment__body').first().textContent()).trim());
+  eq('Der Nachtrag bleibt im Feld', 'zweiter', await page.inputValue('#body'));
+  check('Der Nachtrag hat eine eigene Stelle', await page.evaluate(() => document.getElementById('chip').classList.contains('is-frozen')));
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelectorAll('.comment').length === 2);
+  eq('Nach dem zweiten Senden ist das Feld leer', '', await page.inputValue('#body'));
+  await ctx.close();
+});
+
+test('Nachprüfung: Touch-Ziele und Schriftgröße der Felder', async ({ browser, admin, csrf }) => {
+  const v = await createVideo(admin, csrf, { title: 'e2e-touch-ziele' });
+  await addComment(admin, v.slug, 'Anna', 2, Array(40).fill('Eine lange Zeile für den Mehr-Knopf.').join('\n'));
+  const ctx = await newContext(browser, { storageState: await admin.storageState(), viewport: { width: 375, height: 800 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  await page.goto(`${base}/r/${v.slug}`);
+  await waitForVideo(page);
+  await page.waitForSelector('.comment__more');
+  const hoehe = (sel) => page.evaluate((s) => [...document.querySelectorAll(s)].filter((e) => e.offsetParent !== null)
+    .map((e) => e.getBoundingClientRect().height), sel);
+  const pruefe = async (sel) => {
+    const h = await hoehe(sel);
+    check(`${sel}: sichtbar und mindestens 44 px hoch (${h.join(', ')})`, h.length > 0 && h.every((x) => x >= 43.5));
+  };
+  await pruefe('.comment__more');
+  await pruefe('.donebtn');
+  await page.tap('#burger');
+  await pruefe('.review-menu a');
+  await pruefe('.review-menu__item');
+  await page.keyboard.press('Escape');
+  await page.tap('#body');
+  await page.keyboard.type('x');
+  await pruefe('#chip-x');
+  await shot(page, 'nach-chip-handy');
+  await page.evaluate(() => { localStorage.removeItem('mgr_name'); localStorage.removeItem('mgr_email'); });
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#who:not([hidden])');
+  await pruefe('.who__close');
+  for (const sel of ['#body', '#who-name', '#who-email', '#tc']) {
+    const size = await page.evaluate((s) => parseFloat(getComputedStyle(document.querySelector(s)).fontSize), sel);
+    check(`${sel}: mindestens 16 px, sonst zoomt iOS (${size})`, size >= 16);
+  }
+  check('Timecode passt ins Feld', await page.evaluate(() => { const t = document.getElementById('tc'); return t.scrollWidth <= t.clientWidth; }));
+  await ctx.close();
+});
+
 /* ---------- Start ---------- */
 
 (async () => {

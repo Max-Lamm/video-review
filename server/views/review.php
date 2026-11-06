@@ -60,10 +60,10 @@
           <?php if ($backUrl !== null): ?>
             <a class="review-menu__back" href="<?= e($backUrl) ?>">← <?= e($backTitle) ?></a>
           <?php endif; ?>
-          <a href="https://maxlamm.de">maxlamm.de</a>
-          <a href="https://maxlamm.de/impressum/">Impressum</a>
-          <a href="https://maxlamm.de/datenschutz/">Datenschutz</a>
-          <a href="https://maxlamm.de/agb/">AGB</a>
+          <a href="https://maxlamm.de" target="_blank" rel="noopener">maxlamm.de</a>
+          <a href="https://maxlamm.de/impressum/" target="_blank" rel="noopener">Impressum</a>
+          <a href="https://maxlamm.de/datenschutz/" target="_blank" rel="noopener">Datenschutz</a>
+          <a href="https://maxlamm.de/agb/" target="_blank" rel="noopener">AGB</a>
         </div>
       </div>
     </div>

@@ -621,6 +621,17 @@ a.tile:hover .tile__title { color: var(--accent); }
 .who input + input { margin-top: 8px; }
 .who__error { margin: 6px 0 0; font-size: 13px; }
 .who__save { width: 100%; margin-top: 10px; }
+/* Über dem Textfeld ist in niedrigen Fenstern zu wenig Platz. Dann steht das Popup mittig und scrollt selbst. */
+@media (max-height: 560px) {
+  .who {
+    position: fixed;
+    top: 50%; left: 50%; right: auto; bottom: auto;
+    transform: translate(-50%, -50%);
+    width: min(360px, calc(100vw - 24px));
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
+  }
+}
 
 /* ---------- Touch: Ziele mindestens 44 px ---------- */
 
@@ -635,6 +646,15 @@ a.tile:hover .tile__title { color: var(--accent); }
   .marker::after { content: ""; position: absolute; inset: -13px; }
   .review-side .filter { padding-top: 0; padding-bottom: 0; }
   .review-side .filter .linkbtn { display: inline-flex; align-items: center; min-height: 44px; }
+  .who__close { top: 2px; right: 2px; width: 44px; height: 44px; }
+  .review-menu a, .review-menu__item { display: flex; align-items: center; min-height: 44px; }
+  /* Die negativen Ränder halten die Zeile unter dem Textfeld flach. */
+  .timechip button { min-width: 32px; min-height: 44px; margin: -14px -8px -14px 0; }
+  .comment__more { display: inline-flex; align-items: center; min-height: 44px; }
+  .donebtn { min-width: 44px; min-height: 44px; }
+  /* Unter 16 px zoomt iOS beim Fokus in das Feld. */
+  .review-side textarea, .review-side .who input { font-size: 16px; }
+  .pc input.pc__tc { width: 130px; font-size: 16px; }
 }
 
 /* ---------- Kommentarliste ---------- */

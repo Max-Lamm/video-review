@@ -574,6 +574,16 @@
     setComposerTime(v ? (v.currentTime || 0) : 0);
   }
 
+  // Der Browser stellt den Text eines Entwurfs nach Neuladen oder „Zurück" ohne
+  // input-Ereignis wieder her. Die alte Stelle ist dann unbekannt, also sagt der
+  // Chip „Allgemein", statt eine falsche Position anzuzeigen.
+  function adoptDraft() {
+    if (state.stamped || $("body").value.trim() === "") return;
+    state.stamped = true;
+    state.composerTime = null;
+    renderChip();
+  }
+
   // Wer irgendwo auf der Seite lostippt, schreibt einen Kommentar. Der Fokus
   // wechselt noch im keydown, deshalb landet schon das erste Zeichen im Feld,
   // und dessen input-Ereignis hält das Video an. Leertaste bleibt Play/Pause,
@@ -730,6 +740,7 @@
   function submitComment() {
     var errEl = $("form-error");
     if (!$("body").value.trim()) { errEl.textContent = "Bitte einen Kommentar schreiben."; return; }
+    adoptDraft();
     if (!$("who").hidden) { $("who-name").focus(); return; }
     errEl.textContent = "";
     var name = stored(LS_NAME);
@@ -744,7 +755,8 @@
   }
 
   function sendComment(name, email) {
-    var text = $("body").value.trim();
+    var sent = $("body").value;
+    var text = sent.trim();
     var errEl = $("form-error");
     var btn = $("send");
     if (!text || btn.disabled) return;
@@ -759,10 +771,18 @@
       sortComments();
       renderComments();
       var resume = state.wasPlaying;
-      $("body").value = "";
+      // Was während des Sendens dazukam, bleibt als neuer Entwurf im Feld.
+      var now = $("body").value;
+      var rest = now.indexOf(sent) === 0 ? now.slice(sent.length).replace(/^\s+/, "") : now;
+      $("body").value = rest;
       resetDraft();
       flashSent();
-      if (resume && state.videoEl) state.videoEl.play().catch(function () {});
+      if (rest.trim()) {
+        stampIfNeeded();
+        state.wasPlaying = resume;
+      } else if (resume && state.videoEl) {
+        state.videoEl.play().catch(function () {});
+      }
     }).catch(function (e) {
       // Hat der Server die E-Mail abgelehnt, ist die gespeicherte unbrauchbar. Das Popup fragt neu.
       if (/E-Mail/.test(e.message)) {
@@ -851,6 +871,8 @@
 
     var body = $("body");
     body.addEventListener("input", stampIfNeeded);
+    adoptDraft();
+    window.addEventListener("pageshow", adoptDraft);
     body.addEventListener("keydown", function (ev) {
       // isComposing: Enter bestätigt bei Umlaut- und IME-Eingabe nur das Zeichen.
       if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) {
