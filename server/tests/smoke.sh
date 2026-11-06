@@ -502,10 +502,6 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     check "Kommentar auf unbekannter Version" 404 "$(code -X POST -H "$CJ" -d '{"author":"a","body":"b","email":"a@example.com"}' "$BASE/api/review/$KVSLUG/comments?v=9")"
     check "Kommentare alte Version" 1 "$(body "$BASE/api/review/$KVSLUG?v=1" | php -r '$d = json_decode(stream_get_contents(STDIN), true); echo count($d["comments"]);')"
     check "Kommentare alte Version: Text" alt "$(body "$BASE/api/review/$KVSLUG?v=1" | jfield comments.0.body)"
-    MAILRESP="$(curl -s -X POST -H "$CJ" -d '{"author":"Mailtest","body":"mit Mail","email":"mailcheck@example.com"}' "$BASE/api/review/$KVSLUG/comments")"
-    check "Anlegen: Antwort ohne E-Mail" 0 "$(printf '%s' "$MAILRESP" | grep -c 'mailcheck@example.com')"
-    check "Anlegen: Antwort mit Text" "mit Mail" "$(printf '%s' "$MAILRESP" | jfield body)"
-    check "Kunde sieht die E-Mail nicht" 0 "$(body "$BASE/api/review/$KVSLUG" | grep -c 'mailcheck@example.com')"
     check "Kommentare aktuelle Version" neu "$(body "$BASE/api/review/$KVSLUG" | jfield comments.0.body)"
     OLDC="$(body "$BASE/api/review/$KVSLUG?v=1" | jfield comments.0.id)"
     # Abhaken darf seit Phase 4 nur der Betreiber, mit Session und CSRF.
@@ -680,6 +676,13 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     check "Version im Papierkorb: 404" 404 "$(code "$BASE/api/review/$KVSLUG?v=1")"
     check "Version im Papierkorb: Seite 404" 404 "$(code "$BASE/r/$KVSLUG?v=1")"
     check "Version im Papierkorb: nicht im Menü" 0 "$(body "$BASE/r/$KVSLUG?v=2" | grep -c 'value="?v=1"')"
+    # E-Mail: Der Kunde bekommt sie nie zu sehen. Steht am Ende, weil der Kommentar die Zählungen darüber verschieben würde.
+    MAILRESP="$(curl -s -w '\n%{http_code}' -X POST -H "$CJ" -d '{"author":"Mailtest","body":"mit Mail","email":"mailcheck@example.com"}' "$BASE/api/review/$KVSLUG/comments?v=2")"
+    check "Anlegen mit E-Mail" 201 "$(printf '%s' "$MAILRESP" | tail -n 1)"
+    check "Anlegen: Antwort ohne E-Mail" 0 "$(printf '%s' "$MAILRESP" | head -n 1 | grep -c 'mailcheck@example.com')"
+    check "Anlegen: Antwort mit Text" "mit Mail" "$(printf '%s' "$MAILRESP" | head -n 1 | jfield body)"
+    check "Kunde sieht die E-Mail nicht" 0 "$(body "$BASE/api/review/$KVSLUG?v=2" | grep -c 'mailcheck@example.com')"
+    check "Kunde sieht den Kommentar" 1 "$(body "$BASE/api/review/$KVSLUG?v=2" | grep -c 'mit Mail')"
     # --- Ende Kundenseite ---
   fi
 else
