@@ -131,7 +131,8 @@ function handle_review_get(string $slug): never {
             ),
             'download' => effective_download($video, $r['project']),
         ],
-        'comments' => version_comments((int)$r['version']['id']),
+        // Die E-Mail der Kommentatoren sieht nur der Betreiber.
+        'comments' => version_comments((int)$r['version']['id'], is_admin()),
     ]);
 }
 
@@ -143,6 +144,7 @@ function handle_add_comment(string $slug, array $body): never {
     $r = load_review($slug);
 
     $author = trim((string)($body['author'] ?? ''));
+    $email  = trim((string)($body['email'] ?? ''));
     $text   = trim((string)($body['body'] ?? ''));
     $t      = $body['t'] ?? null;
 
@@ -151,6 +153,10 @@ function handle_add_comment(string $slug, array $body): never {
     }
     if ($text === '' || mb_strlen($text) > 2000) {
         json_fail(422, 'Kommentar fehlt oder ist zu lang');
+    }
+    // Nur das Format. Ob die Adresse existiert, prüft niemand.
+    if ($email === '' || mb_strlen($email) > 254 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+        json_fail(422, 'E-Mail fehlt oder ist ungültig');
     }
     if ($t !== null) {
         if (!is_numeric($t)) {
@@ -170,11 +176,12 @@ function handle_add_comment(string $slug, array $body): never {
     rate_limit_count('comment');
 
     db_run(
-        'INSERT INTO comments (version_id, author, t, body, created_at)
-         VALUES (:vid, :author, :t, :body, :created)',
+        'INSERT INTO comments (version_id, author, email, t, body, created_at)
+         VALUES (:vid, :author, :email, :t, :body, :created)',
         [
             ':vid'     => (int)$r['version']['id'],
             ':author'  => $author,
+            ':email'   => $email,
             ':t'       => $t,
             ':body'    => $text,
             ':created' => now_iso(),

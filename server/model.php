@@ -136,18 +136,23 @@ function comment_count(int $versionId): int {
     )['n'] ?? 0);
 }
 
-function version_comments(int $versionId): array {
+/**
+ * Kommentare einer Version. Die E-Mail des Kommentators steht nur im Ergebnis,
+ * wenn $withEmail gesetzt ist. Der Aufrufer entscheidet das (nur der Admin), das
+ * Modell fragt nicht selbst nach dem Login.
+ */
+function version_comments(int $versionId, bool $withEmail = false): array {
     // Sortierung wie im Original: nach Zeitstempel, allgemeine Kommentare
     // (t IS NULL) zuerst, innerhalb gleicher Zeit nach Anlagedatum.
     $rows = db_all(
-        'SELECT id, author, t, body, done, created_at
+        'SELECT id, author, email, t, body, done, created_at
            FROM comments
           WHERE version_id = :vid
           ORDER BY (t IS NULL) DESC, t ASC, created_at ASC',
         [':vid' => $versionId]
     );
-    return array_map(static function (array $c): array {
-        return [
+    return array_map(static function (array $c) use ($withEmail): array {
+        $row = [
             'id'         => (int)$c['id'],
             'author'     => $c['author'],
             't'          => $c['t'] === null ? null : (float)$c['t'],
@@ -155,6 +160,10 @@ function version_comments(int $versionId): array {
             'done'       => (bool)$c['done'],
             'created_at' => $c['created_at'],
         ];
+        if ($withEmail) {
+            $row['email'] = $c['email'];
+        }
+        return $row;
     }, $rows);
 }
 

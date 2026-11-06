@@ -96,7 +96,7 @@ check "Review unbekannt"    404 "$(code "$BASE/api/review/zzzzzzzzzzzzzzzz")"
 check "Projekt unbekannt"   404 "$(code "$BASE/p/zzzzzzzzzzzzzzzz")"
 check "Projekt-Video unbekannt" 404 "$(code "$BASE/p/zzzzzzzzzzzzzzzz/yyyyyyyyyyyyyyyy")"
 check "Kommentar auf unbekanntes Video" \
-      404 "$(code -X POST -H "$J" -d '{"author":"a","body":"b"}' "$BASE/api/review/zzzzzzzzzzzzzzzz/comments")"
+      404 "$(code -X POST -H "$J" -d '{"author":"a","body":"b","email":"a@example.com"}' "$BASE/api/review/zzzzzzzzzzzzzzzz/comments")"
 check "Unlock unbekanntes Projekt" 404 "$(code -X POST -H "$J" -d '{"password":"x"}' "$BASE/api/project/zzzzzzzzzzzzzzzz/unlock")"
 
 if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
@@ -492,11 +492,20 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
 
     # Kommentare hängen an der gewählten Version
     CJ='Content-Type: application/json'
-    check "Kommentar auf alter Version" 201 "$(code -X POST -H "$CJ" -d '{"author":"Anna","body":"alt","t":5.48}' "$BASE/api/review/$KVSLUG/comments?v=1")"
-    check "Kommentar auf aktueller Version" 201 "$(code -X POST -H "$CJ" -d '{"author":"Anna","body":"neu"}' "$BASE/api/review/$KVSLUG/comments")"
-    check "Kommentar auf unbekannter Version" 404 "$(code -X POST -H "$CJ" -d '{"author":"a","body":"b"}' "$BASE/api/review/$KVSLUG/comments?v=9")"
+    check "Kommentar auf alter Version" 201 "$(code -X POST -H "$CJ" -d '{"author":"Anna","body":"alt","t":5.48,"email":"anna@example.com"}' "$BASE/api/review/$KVSLUG/comments?v=1")"
+    check "Kommentar auf aktueller Version" 201 "$(code -X POST -H "$CJ" -d '{"author":"Anna","body":"neu","email":"anna@example.com"}' "$BASE/api/review/$KVSLUG/comments")"
+    check "Kommentar ohne E-Mail" 422 "$(code -X POST -H "$CJ" -d '{"author":"Anna","body":"x"}' "$BASE/api/review/$KVSLUG/comments")"
+    check "Kommentar mit leerer E-Mail" 422 "$(code -X POST -H "$CJ" -d '{"author":"Anna","body":"x","email":"   "}' "$BASE/api/review/$KVSLUG/comments")"
+    check "Kommentar mit ungültiger E-Mail" 422 "$(code -X POST -H "$CJ" -d '{"author":"Anna","body":"x","email":"kunde@kein"}' "$BASE/api/review/$KVSLUG/comments")"
+    check "Kommentar mit E-Mail ohne At-Zeichen" 422 "$(code -X POST -H "$CJ" -d '{"author":"Anna","body":"x","email":"kunde.example.com"}' "$BASE/api/review/$KVSLUG/comments")"
+    check "Kommentar mit zu langer E-Mail" 422 "$(code -X POST -H "$CJ" -d "{\"author\":\"Anna\",\"body\":\"x\",\"email\":\"$(printf 'a%.0s' $(seq 1 250))@example.com\"}" "$BASE/api/review/$KVSLUG/comments")"
+    check "Kommentar auf unbekannter Version" 404 "$(code -X POST -H "$CJ" -d '{"author":"a","body":"b","email":"a@example.com"}' "$BASE/api/review/$KVSLUG/comments?v=9")"
     check "Kommentare alte Version" 1 "$(body "$BASE/api/review/$KVSLUG?v=1" | php -r '$d = json_decode(stream_get_contents(STDIN), true); echo count($d["comments"]);')"
     check "Kommentare alte Version: Text" alt "$(body "$BASE/api/review/$KVSLUG?v=1" | jfield comments.0.body)"
+    MAILRESP="$(curl -s -X POST -H "$CJ" -d '{"author":"Mailtest","body":"mit Mail","email":"mailcheck@example.com"}' "$BASE/api/review/$KVSLUG/comments")"
+    check "Anlegen: Antwort ohne E-Mail" 0 "$(printf '%s' "$MAILRESP" | grep -c 'mailcheck@example.com')"
+    check "Anlegen: Antwort mit Text" "mit Mail" "$(printf '%s' "$MAILRESP" | jfield body)"
+    check "Kunde sieht die E-Mail nicht" 0 "$(body "$BASE/api/review/$KVSLUG" | grep -c 'mailcheck@example.com')"
     check "Kommentare aktuelle Version" neu "$(body "$BASE/api/review/$KVSLUG" | jfield comments.0.body)"
     OLDC="$(body "$BASE/api/review/$KVSLUG?v=1" | jfield comments.0.id)"
     # Abhaken darf seit Phase 4 nur der Betreiber, mit Session und CSRF.
@@ -606,7 +615,7 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     curl -s -o /dev/null -A "$UA" "$BASE/r/$KVSLUG"
     check "Passwortseite zählt nicht" 2 "$(vcount "$KVID" 2)"
     check "Kommentare lesen ohne Passwort" 403 "$(code "$BASE/api/review/$KVSLUG")"
-    check "Kommentar schreiben ohne Passwort" 403 "$(code -X POST -H "$CJ" -d '{"author":"a","body":"b"}' "$BASE/api/review/$KVSLUG/comments")"
+    check "Kommentar schreiben ohne Passwort" 403 "$(code -X POST -H "$CJ" -d '{"author":"a","body":"b","email":"a@example.com"}' "$BASE/api/review/$KVSLUG/comments")"
     check "Erledigt setzen ohne Login" 401 "$(code -X POST -H "$CJ" -d '{"done":true}' "$BASE/api/review/$KVSLUG/comments/1/done")"
     check "Video-URL ohne Passwort" 403 "$(code "$BASE/api/review/$KVSLUG/video-url")"
     check "Download ohne Passwort" 403 "$(code "$BASE/api/review/$KVSLUG/download?file=mp4")"

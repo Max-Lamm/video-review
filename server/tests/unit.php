@@ -274,6 +274,27 @@ foreach ([[3, 0, 5.0, 'b'], [3, 1, null, 'a'], [3, 0, 1.0, 'c'], [1, 0, 2.0, 'al
         [':v' => $versionIds[$n], ':t' => $t, ':b' => $body, ':d' => $done, ':c' => $ts]);
 }
 
+echo "\nE-Mail an Kommentaren\n";
+$pre2 = new SQLite3(':memory:');
+$pre2->exec('CREATE TABLE comments (id INTEGER PRIMARY KEY AUTOINCREMENT, version_id INTEGER NOT NULL, author TEXT NOT NULL, t REAL, body TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)');
+$pre2->exec("INSERT INTO comments (version_id, author, body, created_at) VALUES (1, 'Anna', 'alt', '2026-01-01T00:00:00Z')");
+check('E-Mail: vor der Migration fehlt die Spalte', false, db_has_column($pre2, 'comments', 'email'));
+db_add_comment_email($pre2);
+check('E-Mail: nach der Migration ist die Spalte da', true, db_has_column($pre2, 'comments', 'email'));
+check('E-Mail: alte Zeile hat NULL', null, $pre2->querySingle('SELECT email FROM comments WHERE id = 1'));
+db_add_comment_email($pre2);
+check('E-Mail: zweiter Lauf wirft nicht und ändert nichts', 1, (int)$pre2->querySingle('SELECT COUNT(*) FROM comments'));
+check('E-Mail: frisches Schema hat die Spalte', true, (function () { $c = new SQLite3(':memory:'); db_create_schema($c); return db_has_column($c, 'comments', 'email'); })());
+db_run("UPDATE comments SET email = 'anna@example.com' WHERE version_id = :v AND body = 'c'", [':v' => $versionIds[3]]);
+$ohne = version_comments($versionIds[3]);
+$mit = version_comments($versionIds[3], true);
+check('E-Mail: version_comments ohne Flag hat kein Feld email', false, array_key_exists('email', $ohne[0]));
+check('E-Mail: version_comments mit Flag hat das Feld', true, array_key_exists('email', $mit[0]));
+$byBody = static fn(array $rows, string $b): array => array_values(array_filter($rows, static fn(array $r): bool => $r['body'] === $b))[0];
+check('E-Mail: Wert kommt an', 'anna@example.com', $byBody($mit, 'c')['email']);
+check('E-Mail: Zeile ohne E-Mail liefert NULL', null, $byBody($mit, 'b')['email']);
+check('E-Mail: ohne Flag steht sie nirgends im Ergebnis', false, str_contains(json_encode($ohne), 'anna@example.com'));
+
 check('effective_download einzeln', 'mp4', effective_download(['project_id' => null, 'download' => 'mp4', 'no_download' => 0], null));
 check('effective_download erbt', 'both', effective_download(['project_id' => 1, 'download' => 'off', 'no_download' => 0], ['download' => 'both']));
 // Phase 4: download_override statt Schalter. no_download allein wirkt nicht mehr.

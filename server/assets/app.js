@@ -12,6 +12,7 @@
 
   var BOOT = JSON.parse(document.getElementById("boot").textContent);
   var LS_NAME = "mgr_name";
+  var LS_EMAIL = "mgr_email";
   var LS_HIDE_DONE = "mgr_hide_done";
   var LS_SIDE_CLOSED = "mgr_side_closed";
 
@@ -385,7 +386,9 @@
           '<div class="comment__main">' +
             '<div class="comment__head">' +
               (c.t != null ? '<button class="seek" data-seek="' + Number(c.t) + '">' + fmtTime(c.t) + '</button>' : '') +
-              '<span class="comment__author">' + esc(c.author) + '</span>' +
+              (BOOT.isAdmin && c.email
+                ? '<a class="comment__author" href="mailto:' + esc(c.email) + '">' + esc(c.author) + '</a>'
+                : '<span class="comment__author">' + esc(c.author) + '</span>') +
               '<span class="comment__date">' + fmtDate(c.created_at) + '</span>' +
             '</div>' +
             '<div class="comment__body' + (expanded ? '' : ' is-clamped') + '">' + esc(c.body) + '</div>' +
@@ -628,13 +631,91 @@
     renderChip();
   }
 
-  // Mit gespeichertem Namen zeigt die Seite nur „als Max · ändern".
+  /* ---------- Name und E-Mail ---------- */
+
+  function stored(key) {
+    try { return localStorage.getItem(key) || ""; } catch (e) { return ""; }
+  }
+  function store(key, value) {
+    try { localStorage.setItem(key, value); } catch (e) { /* ohne Speicher fragt das Popup erneut */ }
+  }
+  // Nur das grobe Format. Der Server prüft strenger, der Browser soll nur Tippfehler fangen.
+  function validEmail(v) {
+    return v.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
+  }
+
+  // Zeigt die Zeile „als Max" unter dem Textfeld und im Menü.
   function showName() {
-    var name = localStorage.getItem(LS_NAME) || "";
-    $("author").value = name;
-    $("author").hidden = !!name;
+    var name = stored(LS_NAME);
     $("as").hidden = !name;
     $("as-name").textContent = name;
+    $("menu-who").textContent = name ? "Du kommentierst als " + name : "Noch kein Name";
+  }
+
+  var whoResolve = null;
+
+  function whoError(msg) {
+    var box = $("who-error");
+    box.textContent = msg || "";
+    box.hidden = !msg;
+  }
+
+  // Fragt nach Name und E-Mail. mode "send" beschriftet den Knopf mit „Senden",
+  // mode "edit" mit „Speichern". Ergebnis: { name, email } oder null bei Abbruch.
+  function askWho(mode, note) {
+    if (whoResolve) closeWho(null);
+    return new Promise(function (resolve) {
+      whoResolve = resolve;
+      // Bei zugeklappter Spalte wäre das Popup unsichtbar. Das Öffnen gilt nur für diese Sitzung.
+      if (!isSideOpen()) applySide(true);
+      $("who-save").textContent = mode === "send" ? "Senden" : "Speichern";
+      $("who-name").value = stored(LS_NAME);
+      $("who-email").value = stored(LS_EMAIL);
+      whoError(note || "");
+      $("who").hidden = false;
+      ($("who-name").value ? $("who-email") : $("who-name")).focus();
+    });
+  }
+
+  function closeWho(result) {
+    $("who").hidden = true;
+    var done = whoResolve;
+    whoResolve = null;
+    if (done) done(result);
+  }
+
+  function saveWho() {
+    var name = $("who-name").value.trim();
+    var email = $("who-email").value.trim();
+    if (!name) { whoError("Bitte Namen angeben."); $("who-name").focus(); return; }
+    if (!validEmail(email)) { whoError("Bitte prüfe die E-Mail-Adresse."); $("who-email").focus(); return; }
+    store(LS_NAME, name);
+    store(LS_EMAIL, email);
+    showName();
+    closeWho({ name: name, email: email });
+  }
+
+  function initWho() {
+    $("who-save").addEventListener("click", saveWho);
+    $("who-close").addEventListener("click", function () { closeWho(null); $("body").focus(); });
+    $("who-email").addEventListener("input", function () { whoError(""); });
+    $("who").addEventListener("keydown", function (ev) {
+      if (ev.isComposing) return;
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        closeWho(null);
+        $("body").focus();
+      } else if (ev.key === "Enter" && ev.target.tagName === "INPUT") {
+        ev.preventDefault();
+        if (ev.target.id === "who-name" && !$("who-email").value.trim()) $("who-email").focus();
+        else saveWho();
+      }
+    });
+    $("menu-edit").addEventListener("click", function () {
+      $("menu").hidden = true;
+      $("burger").setAttribute("aria-expanded", "false");
+      askWho("edit");
+    });
   }
 
   var sentTimer = null;
@@ -647,28 +728,32 @@
   }
 
   function submitComment() {
-    var name = $("author").value.trim();
-    var text = $("body").value.trim();
     var errEl = $("form-error");
-    if (!name) {
-      errEl.textContent = "Bitte Namen angeben.";
-      $("author").hidden = false;
-      $("as").hidden = true;
-      $("author").focus();
+    if (!$("body").value.trim()) { errEl.textContent = "Bitte einen Kommentar schreiben."; return; }
+    if (!$("who").hidden) { $("who-name").focus(); return; }
+    errEl.textContent = "";
+    var name = stored(LS_NAME);
+    var email = stored(LS_EMAIL);
+    if (!name || !validEmail(email)) {
+      askWho("send").then(function (who) {
+        if (who) sendComment(who.name, who.email);
+      });
       return;
     }
-    if (!text) { errEl.textContent = "Bitte einen Kommentar schreiben."; return; }
+    sendComment(name, email);
+  }
 
+  function sendComment(name, email) {
+    var text = $("body").value.trim();
+    var errEl = $("form-error");
     var btn = $("send");
-    if (btn.disabled) return;
+    if (!text || btn.disabled) return;
     btn.disabled = true;
-    errEl.textContent = "";
 
     api(reviewUrl("/comments"), {
       method: "POST",
-      body: { author: name, t: state.composerTime, body: text }
+      body: { author: name, email: email, t: state.composerTime, body: text }
     }).then(function (c) {
-      localStorage.setItem(LS_NAME, name);
       showName();
       state.comments.push(c);
       sortComments();
@@ -679,6 +764,14 @@
       flashSent();
       if (resume && state.videoEl) state.videoEl.play().catch(function () {});
     }).catch(function (e) {
+      // Hat der Server die E-Mail abgelehnt, ist die gespeicherte unbrauchbar. Das Popup fragt neu.
+      if (/E-Mail/.test(e.message)) {
+        store(LS_EMAIL, "");
+        askWho("send", e.message).then(function (who) {
+          if (who) sendComment(who.name, who.email);
+        });
+        return;
+      }
       errEl.textContent = e.message;
     }).finally(function () {
       btn.disabled = false;
@@ -741,6 +834,7 @@
     showName();
     initSide();
     initMenu();
+    initWho();
     renderChip();
 
     var toggleBtn = $("toggle-done");
@@ -763,19 +857,6 @@
         ev.preventDefault();
         submitComment();
       }
-    });
-    $("author").addEventListener("keydown", function (ev) {
-      if (ev.key === "Enter" && !ev.isComposing) {
-        ev.preventDefault();
-        if (body.value.trim()) submitComment();
-        else body.focus();
-      }
-    });
-    $("as-edit").addEventListener("click", function () {
-      $("as").hidden = true;
-      $("author").hidden = false;
-      $("author").focus();
-      $("author").select();
     });
     $("send").addEventListener("click", submitComment);
     initTypeToComment();

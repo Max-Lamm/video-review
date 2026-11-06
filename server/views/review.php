@@ -55,6 +55,9 @@
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
         </button>
         <div class="review-menu" id="menu" hidden>
+          <p class="review-menu__who" id="menu-who"></p>
+          <button type="button" class="review-menu__item" id="menu-edit">Name und E-Mail ändern</button>
+          <hr class="review-menu__sep">
           <a href="https://maxlamm.de">maxlamm.de</a>
           <a href="https://maxlamm.de/impressum/">Impressum</a>
           <a href="https://maxlamm.de/datenschutz/">Datenschutz</a>
@@ -92,16 +95,22 @@
       <div class="comments" id="comments"></div>
 
       <div class="composer">
-        <div class="composer__meta">
-          <span class="timechip" id="chip" hidden></span>
-          <span class="composer__as" id="as" hidden>als <strong id="as-name"></strong> · <button type="button" class="linkbtn" id="as-edit">ändern</button></span>
-          <span class="composer__sent" id="sent" aria-live="polite"></span>
+        <div class="who" id="who" role="dialog" aria-labelledby="who-title" hidden>
+          <button type="button" class="who__close" id="who-close" aria-label="Schließen" title="Schließen">×</button>
+          <h2 class="who__title" id="who-title">Wie heißt du?</h2>
+          <p class="who__hint">Der Name steht an deinen Kommentaren. Die E-Mail sieht nur Max. <a href="https://maxlamm.de/datenschutz/" target="_blank" rel="noopener">Datenschutz</a></p>
+          <input id="who-name" type="text" placeholder="Dein Name" maxlength="60" autocomplete="name" aria-label="Dein Name">
+          <input id="who-email" type="email" placeholder="Deine E-Mail" maxlength="254" autocomplete="email" aria-label="Deine E-Mail">
+          <p class="error who__error" id="who-error" hidden></p>
+          <button type="button" class="btn who__save" id="who-save">Senden</button>
         </div>
-        <input id="author" placeholder="Dein Name" maxlength="60" autocomplete="name">
         <textarea id="body" rows="2" maxlength="2000"
           placeholder="Kommentar schreiben, Enter sendet"></textarea>
-        <div class="composer__actions">
-          <span class="error" id="form-error"></span>
+        <p class="error composer__err" id="form-error"></p>
+        <div class="composer__row">
+          <span class="timechip" id="chip" hidden></span>
+          <span class="composer__as" id="as" hidden>als <strong id="as-name"></strong></span>
+          <span class="composer__sent" id="sent" aria-live="polite"></span>
           <button class="btn" id="send">Senden</button>
         </div>
       </div>

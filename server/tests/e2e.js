@@ -71,8 +71,8 @@ async function newVersion(ctx, csrf, videoId, opts = {}) {
   return r.body;
 }
 
-async function addComment(ctx, slug, author, t, body) {
-  const r = await api(ctx, null, 'POST', `/api/review/${slug}/comments`, { author, t, body });
+async function addComment(ctx, slug, author, t, body, email = 'kunde@example.com') {
+  const r = await api(ctx, null, 'POST', `/api/review/${slug}/comments`, { author, t, body, email });
   if (r.status !== 201 && r.status !== 200) throw new Error('Kommentar: ' + r.status);
   return r.body;
 }
@@ -140,12 +140,15 @@ test('Grundlauf: Video spielt, Kommentar mit Timecode', async ({ browser, admin,
   await page.evaluate(() => { const p = document.getElementById('player'); p.muted = true; return p.play(); });
   await page.waitForFunction(() => document.getElementById('player').currentTime > 1.2);
   ok('Video spielt');
-  await page.fill('#author', 'Kunde Eins');
   await page.click('#body');
   await page.keyboard.type('Schnitt zu früh');
   check('Video pausiert beim Tippen', await page.evaluate(() => document.getElementById('player').paused));
   check('Zeitchip sichtbar', await page.isVisible('#chip'));
   await page.keyboard.press('Enter');
+  await page.waitForSelector('#who', { state: 'visible' });
+  await page.fill('#who-name', 'Kunde Eins');
+  await page.fill('#who-email', 'kunde.eins@example.com');
+  await page.click('#who-save');
   await page.waitForSelector('.comment');
   eq('Kommentar erscheint', 'Schnitt zu früh', (await page.textContent('.comment__body')).trim());
   check('Kommentar hat Timecode', (await page.locator('.comment .seek').count()) === 1);
@@ -174,10 +177,12 @@ test('Punkt 1: Tippen ohne Klick fokussiert das Textfeld', async ({ browser, adm
   await page.keyboard.press('Space');
   eq('Kürzel und Leertaste schreiben nichts', '', await page.inputValue('#body'));
 
-  // Im Namensfeld bleibt das Zeichen dort.
-  await page.click('#author');
+  // Im Namensfeld des Popups bleibt das Zeichen dort.
+  await page.click('#burger');
+  await page.click('#menu-edit');
+  await page.click('#who-name');
   await page.keyboard.type('Max');
-  eq('Namensfeld behält Eingabe', 'Max', await page.inputValue('#author'));
+  eq('Namensfeld behält Eingabe', 'Max', await page.inputValue('#who-name'));
   eq('Kommentarfeld bleibt leer', '', await page.inputValue('#body'));
   await ctx.close();
 });
@@ -756,6 +761,7 @@ test('Punkt 15: Zeit-Chip, framegenaue Stelle und Spalte beim Tippen', async ({ 
   const v = await createVideo(admin, csrf, { title: 'e2e-chip' });
   await addComment(admin, v.slug, 'Anna', 6, 'bei sechs');
   const ctx = await newContext(browser);
+  await ctx.addInitScript(() => { localStorage.setItem('mgr_name', 'Kunde Chip'); localStorage.setItem('mgr_email', 'chip@example.com'); });
   const page = await ctx.newPage();
   const posts = [];
   page.on('request', (r) => { if (r.method() === 'POST' && /\/comments(\?|$)/.test(r.url())) posts.push(JSON.parse(r.postData())); });
@@ -783,7 +789,6 @@ test('Punkt 15: Zeit-Chip, framegenaue Stelle und Spalte beim Tippen', async ({ 
   eq('eingefrorener Chip bleibt stehen', '01:00:03:00', await chip());
 
   // Das × macht einen allgemeinen Kommentar daraus.
-  await page.fill('#author', 'Kunde Chip');
   await page.click('#chip-x');
   eq('allgemeiner Kommentar: Chip zeigt Allgemein', 'Allgemein', await chip());
   await page.click('#body');
@@ -829,6 +834,123 @@ test('Punkt 15: Zeit-Chip, framegenaue Stelle und Spalte beim Tippen', async ({ 
   await page.click('.marker >> nth=0');
   check('Marker öffnet die Spalte nicht', !(await page.isVisible('#side')));
   await ctx.close();
+});
+
+test('Punkt 16: E-Mail im Popup, nur für den Admin sichtbar', async ({ browser, admin, csrf }) => {
+  const v = await createVideo(admin, csrf, { title: 'e2e-mail' });
+  await addComment(admin, v.slug, 'Anna', 2, 'mit Mail', 'anna@example.com');
+
+  // API: Der Kunde sieht die E-Mail nie, der Admin schon.
+  const kunde = await browser.newContext();
+  const rk = await api(kunde, null, 'GET', `/api/review/${v.slug}`);
+  check('API: Kunde sieht keine E-Mail', !JSON.stringify(rk.body).includes('anna@example.com') && !('email' in rk.body.comments[0]));
+  await kunde.close();
+  const ra = await api(admin, null, 'GET', `/api/review/${v.slug}`);
+  eq('API: Admin sieht die E-Mail', 'anna@example.com', ra.body.comments[0].email);
+
+  const ctx = await newContext(browser);
+  const page = await ctx.newPage();
+  const posts = [];
+  page.on('request', (r) => { if (r.method() === 'POST' && /\/comments(\?|$)/.test(r.url())) posts.push(JSON.parse(r.postData())); });
+  await page.goto(`${base}/r/${v.slug}`);
+  await waitForVideo(page);
+  await page.waitForSelector('.comment');
+  const count = () => page.locator('.comment').count();
+  const type = async (txt) => { await page.click('#body'); await page.keyboard.type(txt); await page.keyboard.press('Enter'); };
+  eq('kein Namensfeld im Textfeld mehr', 0, await page.locator('#author').count());
+  eq('kein „ändern“ im Textfeld mehr', 0, await page.locator('#as-edit').count());
+
+  // Erster Kommentar: Das Popup fragt nach Name und E-Mail und prüft das Format.
+  await type('Hallo');
+  check('Popup erscheint', await page.isVisible('#who'));
+  await page.fill('#who-name', 'Kunde Mail');
+  await page.fill('#who-email', 'max@kein');
+  await page.click('#who-save');
+  check('falsche E-Mail: Fehlermeldung', await page.isVisible('#who-error'));
+  await shot(page, 'p16-popup-fehler');
+  check('falsche E-Mail: Popup bleibt', await page.isVisible('#who'));
+  eq('falsche E-Mail: nichts gesendet', 0, posts.length);
+  await page.fill('#who-email', 'max@maxlamm.de');
+  await page.click('#who-save');
+  await page.waitForFunction(() => document.querySelectorAll('.comment').length === 2);
+  check('Popup schließt nach dem Senden', !(await page.isVisible('#who')));
+  eq('POST trägt die E-Mail', 'max@maxlamm.de', posts[0].email);
+  eq('POST trägt den Namen', 'Kunde Mail', posts[0].author);
+  eq('Zeile unter dem Textfeld: als Name', 'Kunde Mail', (await page.textContent('#as-name')).trim());
+  eq('Admin sieht die E-Mail des neuen Kommentars', 'max@maxlamm.de',
+    (await api(admin, null, 'GET', `/api/review/${v.slug}`)).body.comments.find((c) => c.body === 'Hallo').email);
+
+  // Zweiter Kommentar: kein Popup mehr.
+  await type('Noch einer');
+  await page.waitForFunction(() => document.querySelectorAll('.comment').length === 3);
+  check('zweiter Kommentar ohne Popup', !(await page.isVisible('#who')));
+  eq('zweiter POST trägt die gespeicherte E-Mail', 'max@maxlamm.de', posts[1].email);
+
+  // Name und E-Mail ändern über das Menü: speichert nur, sendet nichts.
+  await page.click('#burger');
+  check('Menü: Du kommentierst als', (await page.textContent('#menu-who')).includes('Kunde Mail'));
+  await page.click('#menu-edit');
+  check('Popup aus dem Menü', await page.isVisible('#who'));
+  eq('Menü-Popup: Knopf heißt Speichern', 'Speichern', (await page.textContent('#who-save')).trim());
+  eq('Menü-Popup: Name vorausgefüllt', 'Kunde Mail', await page.inputValue('#who-name'));
+  await page.fill('#who-name', 'Neuer Name');
+  await page.fill('#who-email', 'neu@example.com');
+  await page.click('#who-save');
+  check('Menü-Popup schließt', !(await page.isVisible('#who')));
+  eq('Menü-Popup sendet nichts', 3, await count());
+  eq('Zeile zeigt den neuen Namen', 'Neuer Name', (await page.textContent('#as-name')).trim());
+  await type('Mit neuem Namen');
+  await page.waitForFunction(() => document.querySelectorAll('.comment').length === 4);
+  eq('neuer Name im POST', 'Neuer Name', posts[2].author);
+  eq('neue E-Mail im POST', 'neu@example.com', posts[2].email);
+  await page.click('#burger');
+  await page.click('#menu-edit');
+  await page.keyboard.press('Escape');
+  check('Esc schließt das Menü-Popup', !(await page.isVisible('#who')));
+
+  // Admin: Der Name ist ein mailto-Link. Der Kunde sieht keinen.
+  const apage = await admin.newPage();
+  await apage.goto(`${base}/r/${v.slug}`);
+  await apage.waitForSelector('.comment');
+  eq('Admin: Name als mailto-Link', 1, await apage.locator('a.comment__author[href="mailto:anna@example.com"]').count());
+  await apage.close();
+  eq('Kunde: kein mailto-Link', 0, await page.locator('.comment a[href^="mailto:"]').count());
+  const edl = await (await admin.request.get(`${base}/admin/versions/${v.version_id}/edl`)).text();
+  check('EDL enthält keine E-Mail', !edl.includes('example.com') && !edl.includes('maxlamm.de'));
+  await ctx.close();
+
+  // Nur der Name ist gespeichert: Das Popup erscheint einmal, Esc behält den Entwurf.
+  const ctx2 = await newContext(browser);
+  await ctx2.addInitScript(() => localStorage.setItem('mgr_name', 'Altnutzer'));
+  const p2 = await ctx2.newPage();
+  const posts2 = [];
+  p2.on('request', (r) => { if (r.method() === 'POST' && /\/comments(\?|$)/.test(r.url())) posts2.push(JSON.parse(r.postData())); });
+  await p2.goto(`${base}/r/${v.slug}`);
+  await waitForVideo(p2);
+  await p2.waitForSelector('.comment');
+  await p2.click('#body');
+  await p2.keyboard.type('Entwurf bleibt');
+  await p2.keyboard.press('Enter');
+  check('nur Name gespeichert: Popup erscheint', await p2.isVisible('#who'));
+  eq('Name ist vorausgefüllt', 'Altnutzer', await p2.inputValue('#who-name'));
+  await p2.keyboard.press('Escape');
+  check('Esc schließt das Popup', !(await p2.isVisible('#who')));
+  eq('Entwurf bleibt im Textfeld', 'Entwurf bleibt', await p2.inputValue('#body'));
+  eq('nichts gesendet', 0, posts2.length);
+  await p2.click('#body');
+  await p2.keyboard.press('Enter');
+  check('zweiter Versuch: Popup erscheint wieder', await p2.isVisible('#who'));
+  await p2.fill('#who-email', 'alt@example.com');
+  await p2.click('#who-save');
+  await p2.waitForFunction(() => document.querySelectorAll('.comment').length === 5);
+  eq('Entwurf wird gesendet', 'Entwurf bleibt', posts2[0].body);
+  eq('mit gespeichertem Namen', 'Altnutzer', posts2[0].author);
+  await p2.click('#body');
+  await p2.keyboard.type('Danach');
+  await p2.keyboard.press('Enter');
+  await p2.waitForFunction(() => document.querySelectorAll('.comment').length === 6);
+  check('danach kein Popup mehr', !(await p2.isVisible('#who')));
+  await ctx2.close();
 });
 
 /* ---------- Start ---------- */

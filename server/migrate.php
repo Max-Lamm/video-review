@@ -80,6 +80,7 @@ function db_create_schema(SQLite3 $conn): void {
         );
     ');
     db_add_download_override($conn);
+    db_add_comment_email($conn);
 }
 
 /**
@@ -158,6 +159,31 @@ function db_add_download_override(SQLite3 $conn): void {
         if (!db_has_column($conn, 'videos', 'download_override')) {
             $conn->exec("ALTER TABLE videos ADD COLUMN download_override TEXT NOT NULL DEFAULT 'inherit'");
             $conn->exec("UPDATE videos SET download_override = 'off' WHERE no_download = 1");
+        }
+        $conn->exec('COMMIT');
+    } catch (Throwable $err) {
+        $conn->exec('ROLLBACK');
+        throw $err;
+    } finally {
+        @$conn->enableExceptions(false);
+    }
+}
+
+/**
+ * Review-Layout 2026-11: Der Kunde nennt beim ersten Kommentar Name und
+ * E-Mail. Die Spalte ist additiv und darf NULL sein, denn Kommentare vor der
+ * Umstellung haben keine. Nur der Admin bekommt sie zu sehen.
+ */
+function db_add_comment_email(SQLite3 $conn): void {
+    if (db_has_column($conn, 'comments', 'email')) {
+        return;
+    }
+    $conn->enableExceptions(true);
+    $conn->exec('BEGIN IMMEDIATE');
+    try {
+        // Eine zweite Anfrage kann schneller gewesen sein.
+        if (!db_has_column($conn, 'comments', 'email')) {
+            $conn->exec('ALTER TABLE comments ADD COLUMN email TEXT');
         }
         $conn->exec('COMMIT');
     } catch (Throwable $err) {
