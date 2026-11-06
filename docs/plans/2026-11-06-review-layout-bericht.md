@@ -77,7 +77,7 @@ Nur ein Entwurf. Die rechtliche Bewertung und die Stellen in eckigen Klammern pr
 >
 > Speicherung im Browser: Dein Browser merkt sich Name und E-Mail-Adresse (Local Storage), damit du sie nicht bei jedem Kommentar neu eingeben musst. Du kannst sie über das Menü ändern oder die Website-Daten in deinem Browser löschen.
 >
-> Speicherdauer: Die Angaben bleiben, solange das Review besteht. Wenn ich ein Review lösche, liegt es 30 Tage im Papierkorb und wird danach samt Kommentaren und E-Mail-Adressen endgültig gelöscht.
+> Speicherdauer: Die Angaben bleiben, solange das Review besteht. Wenn ich ein Review lösche, liegt es zunächst im Papierkorb. Spätestens nach 30 Tagen wird es samt Kommentaren und E-Mail-Adressen endgültig gelöscht. Ich kann einzelne Kommentare auch früher löschen.
 >
 > Rechtsgrundlage: [bitte prüfen: Art. 6 Abs. 1 lit. b DSGVO, Durchführung des Auftrags, oder lit. f, berechtigtes Interesse an der Zuordnung von Feedback]
 >
