@@ -240,6 +240,9 @@ Touch-Geräten zeigt der erste Tipp die Sprechblase, der zweite springt. Das
 Vollbild nimmt Video, Leiste und Marker mit. Nur dort liegt die Leiste über dem
 Bild und blendet sich bei Wiedergabe nach 2,5 s aus.
 
+Die Pfeiltasten links und rechts springen 1 s. Shift und Pfeiltaste springen
+1 Frame und halten das Video an. Ohne Framerate ist der Schritt 1/25 s.
+
 ## Bearbeiten und EDL-Export
 
 Im Admin öffnet „Bearbeiten“ die Einstellungen eines Projekts oder Videos:

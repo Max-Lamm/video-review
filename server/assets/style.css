@@ -96,7 +96,16 @@ body.review-page .app { max-width: none; height: 100dvh; margin: 0; padding: 0; 
   flex: none; padding: 2px 8px; border-radius: 4px;
   background: var(--bg-raised); color: var(--text-white); font-size: 12px; font-weight: 600;
 }
-.review-top__version { flex: none; width: auto; max-width: 190px; padding-top: 3px; padding-bottom: 3px; font-size: 13px; }
+.review-top__vlabel svg { display: block; flex: none; }
+.review-top__vpick { position: relative; flex: none; display: inline-flex; }
+.review-top__vpick .review-top__vlabel { display: inline-flex; align-items: center; gap: 5px; }
+.review-top__vpick:hover .review-top__vlabel { background: var(--border-strong); }
+/* Die Optionen bringen ihre Farbe aus base.css mit, nur der geschlossene Zustand ist durchsichtig. */
+select.review-top__vselect {
+  position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+  min-height: 0; margin: 0; padding: 0; border: 0;
+  background: none; color: transparent;
+}
 .review-top__date { flex: none; color: var(--text-light); font-size: 12px; font-variant-numeric: tabular-nums; }
 @media (max-width: 1000px) { .review-top__date { display: none; } }
 
@@ -646,6 +655,8 @@ a.tile:hover .tile__title { color: var(--accent); }
   .marker::after { content: ""; position: absolute; inset: -13px; }
   .review-side .filter { padding-top: 0; padding-bottom: 0; }
   .review-side .filter .linkbtn { display: inline-flex; align-items: center; min-height: 44px; }
+  /* Das Ziel ist höher als der sichtbare Badge. */
+  select.review-top__vselect { top: 50%; height: 44px; min-height: 44px; transform: translateY(-50%); }
   .who__close { top: 2px; right: 2px; width: 44px; height: 44px; }
   .review-menu a, .review-menu__item { display: flex; align-items: center; min-height: 44px; }
   /* Die negativen Ränder halten die Zeile unter dem Textfeld flach. */

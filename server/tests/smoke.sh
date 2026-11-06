@@ -484,7 +484,7 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     check "Seite unbekannte Version" 404 "$(code "$BASE/r/$KVSLUG?v=9")"
     check "Seite Version keine Zahl" 404 "$(code "$BASE/p/$KPSLUG/$KVSLUG?v=x")"
     check "Versionsmenü" 2 "$(body "$BASE/r/$KVSLUG" | grep -c '<option')"
-    check "Versionsmenü: aktuell" 1 "$(body "$BASE/r/$KVSLUG" | grep -c 'Version v2 (aktuell)')"
+    check "Versionsmenü: nur die Nummer" 0 "$(body "$BASE/r/$KVSLUG" | grep -c '(aktuell)')"
     check "Versionsmenü: alte Version gewählt" 1 "$(body "$BASE/r/$KVSLUG?v=1" | grep -c 'value="?v=1" selected')"
     check "BOOT mit Version" 1 "$(body "$BASE/r/$KVSLUG?v=1" | grep -c '"version":1')"
     check "Alte Version: Video-URL" 1 "$(body "$BASE/api/review/$KVSLUG/video-url?v=1" | jfield url | grep -c "/$KGUID1/playlist.m3u8")"

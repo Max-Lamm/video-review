@@ -1225,6 +1225,139 @@ test('Nachprüfung: Touch-Ziele und Schriftgröße der Felder', async ({ browser
   await ctx.close();
 });
 
+
+test('Tastatur: Pfeile springen 1 s, Shift und Pfeil 1 Frame', async ({ browser, admin, csrf }) => {
+  const zeit = (p) => p.evaluate(() => document.getElementById('player').currentTime);
+  const setze = async (p, t) => {
+    await p.evaluate((x) => { const v = document.getElementById('player'); v.pause(); v.currentTime = x; }, t);
+    await until(async () => Math.abs((await zeit(p)) - t) < 0.001);
+  };
+  const nahe = (msg, want, got) => check(`${msg} (${got})`, Math.abs(got - want) < 0.001);
+
+  const v25 = await createVideo(admin, csrf, { title: 'e2e-tasten-25' }, { fps: 25 });
+  const ctx = await newContext(browser);
+  const page = await ctx.newPage();
+  await page.goto(`${base}/r/${v25.slug}`);
+  await waitForVideo(page);
+  await setze(page, 3);
+  await page.locator('#review-top').click({ position: { x: 300, y: 5 } }).catch(() => {});
+  await page.keyboard.press('ArrowRight');
+  nahe('Pfeil rechts: 1 s vor', 4, await zeit(page));
+  await page.keyboard.press('ArrowLeft');
+  nahe('Pfeil links: 1 s zurück', 3, await zeit(page));
+  await page.keyboard.press('Shift+ArrowRight');
+  nahe('Shift und Pfeil rechts: 1 Frame vor', 3.04, await zeit(page));
+  await until(async () => (await page.inputValue('#tc')) === '01:00:03:01');
+  eq('Timecode zeigt den nächsten Frame', '01:00:03:01', await page.inputValue('#tc'));
+  await page.keyboard.press('Shift+ArrowLeft');
+  await page.keyboard.press('Shift+ArrowLeft');
+  nahe('Shift und Pfeil links: 2 Frames zurück', 2.96, await zeit(page));
+
+  // Abfolge bleibt auf dem Frame-Raster, auch von einer krummen Stelle aus.
+  await setze(page, 3.013);
+  await page.keyboard.press('Shift+ArrowRight');
+  nahe('Von krummer Stelle auf den nächsten vollen Frame', 3.04, await zeit(page));
+
+  // Am Anfang bleibt die Stelle bei 0.
+  await setze(page, 0);
+  await page.keyboard.press('Shift+ArrowLeft');
+  nahe('Vor dem Start bleibt es bei 0', 0, await zeit(page));
+  await page.keyboard.press('ArrowLeft');
+  nahe('1 s vor dem Start bleibt es bei 0', 0, await zeit(page));
+
+  // Einzelbild hält eine laufende Wiedergabe an, Sekundensprung nicht.
+  await setze(page, 2);
+  await page.evaluate(() => document.getElementById('player').play());
+  await page.waitForFunction(() => !document.getElementById('player').paused);
+  await page.keyboard.press('ArrowRight');
+  check('Sekundensprung läuft weiter', await page.evaluate(() => !document.getElementById('player').paused));
+  await page.keyboard.press('Shift+ArrowRight');
+  check('Einzelbild pausiert', await page.evaluate(() => document.getElementById('player').paused));
+
+  // Nach dem Spulen hat der Regler den Fokus. Die Pfeile gelten trotzdem.
+  await setze(page, 3);
+  await page.focus('.pc__seek');
+  await page.keyboard.press('ArrowRight');
+  nahe('Fokus auf dem Regler: 1 s vor', 4, await zeit(page));
+  await page.keyboard.press('Shift+ArrowLeft');
+  nahe('Fokus auf dem Regler: 1 Frame zurück', 3.96, await zeit(page));
+
+  // In Textfeldern bleiben die Pfeile beim Feld.
+  await setze(page, 3);
+  await page.fill('#body', 'abc');
+  await page.focus('#body');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Shift+ArrowLeft');
+  nahe('Textfeld: Video springt nicht', 3, await zeit(page));
+  eq('Textfeld: Shift und Pfeil markiert', 'b', await page.evaluate(() => { const b = document.getElementById('body'); return b.value.slice(b.selectionStart, b.selectionEnd); }));
+  await ctx.close();
+
+  // 23,976: Das Raster folgt der echten Framerate, nicht der gerundeten Zählbasis.
+  const v24 = await createVideo(admin, csrf, { title: 'e2e-tasten-23976' }, { fps: 23.976 });
+  const ctx2 = await newContext(browser);
+  const p2 = await ctx2.newPage();
+  await p2.goto(`${base}/r/${v24.slug}`);
+  await waitForVideo(p2);
+  await setze(p2, 72 / 23.976);
+  await p2.keyboard.press('Shift+ArrowRight');
+  nahe('23,976: Frame 73', 73 / 23.976, await zeit(p2));
+  await ctx2.close();
+
+  // Ohne Framerate gilt ein Schritt von 1/25 s.
+  const ohne = await createVideo(admin, csrf, { title: 'e2e-tasten-ohne' }, { fps: null });
+  const ctx3 = await newContext(browser);
+  const p3 = await ctx3.newPage();
+  await p3.goto(`${base}/r/${ohne.slug}`);
+  await waitForVideo(p3);
+  await setze(p3, 3);
+  check('Ohne Framerate: Anzeige M:SS', /^\d+:\d\d$/.test(await p3.inputValue('#tc')));
+  await p3.keyboard.press('Shift+ArrowRight');
+  nahe('Ohne Framerate: 1/25 s', 3.04, await zeit(p3));
+  await ctx3.close();
+});
+
+
+test('Versions-Badge: gleiche Optik, Pfeil nur bei mehreren Versionen', async ({ browser, admin, csrf }) => {
+  const v = await createVideo(admin, csrf, { title: 'e2e-badge' });
+  const ctx = await newContext(browser);
+  const page = await ctx.newPage();
+  await page.goto(`${base}/r/${v.slug}`);
+  const eine = await page.locator('.review-top__vlabel').boundingBox();
+  eq('eine Version: kein Pfeil', 0, await page.locator('.review-top__vlabel svg').count());
+
+  await newVersion(admin, csrf, v.id);
+  await newVersion(admin, csrf, v.id);
+  await page.goto(`${base}/r/${v.slug}`);
+  eq('mehrere Versionen: Badge nennt die aktuelle', 'v3', (await page.textContent('.review-top__vlabel')).trim());
+  eq('mehrere Versionen: Pfeil im Badge', 1, await page.locator('.review-top__vlabel svg').count());
+  const badge = await page.locator('.review-top__vlabel').boundingBox();
+  eq('Badge ist so hoch wie ohne Pfeil', eine.height, badge.height);
+  check(`Badge bleibt klein (${badge.width} px)`, badge.width <= 56);
+  const feld = await page.locator('#version-select').boundingBox();
+  check('Auswahl liegt genau über dem Badge', Math.abs(feld.x - badge.x) < 1 && Math.abs(feld.width - badge.width) < 1 && Math.abs(feld.height - badge.height) < 1);
+  const texte = await page.locator('#version-select option').allTextContents();
+  eq('Optionen nur mit Nummer', 'v3,v2,v1', texte.map((t) => t.trim()).join(','));
+  check('Klick trifft die Auswahl', await page.evaluate(() => {
+    const r = document.querySelector('.review-top__vlabel').getBoundingClientRect();
+    return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).id === 'version-select';
+  }));
+  await page.selectOption('#version-select', '?v=1');
+  await page.waitForURL(/\?v=1$/);
+  eq('Alte Version: Badge folgt', 'v1', (await page.textContent('.review-top__vlabel')).trim());
+  await shot(page, 'versions-badge');
+  await ctx.close();
+
+  // Touch: Das Ziel ist 44 px hoch, der sichtbare Badge bleibt klein.
+  const ctx2 = await newContext(browser, { viewport: { width: 375, height: 800 }, hasTouch: true, isMobile: true });
+  const p2 = await ctx2.newPage();
+  await p2.goto(`${base}/r/${v.slug}`);
+  const bt = await p2.locator('.review-top__vlabel').boundingBox();
+  const ft = await p2.locator('#version-select').boundingBox();
+  check(`Touch: Badge klein (${bt.height} px)`, bt.height < 30);
+  check(`Touch: Ziel 44 px (${ft.height} px)`, ft.height >= 43.5);
+  await ctx2.close();
+});
+
 /* ---------- Start ---------- */
 
 (async () => {

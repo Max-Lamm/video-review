@@ -20,13 +20,15 @@
       <?php endif; ?>
       <h1 class="review-top__title"><?= e($videoTitle) ?></h1>
       <?php if (count($versions) > 1): ?>
-        <select id="version-select" class="review-top__version" aria-label="Version">
-          <?php foreach ($versions as $i => $v): ?>
-            <option value="<?= $i === 0 ? '' : '?v=' . (int)$v['number'] ?>"<?= (int)$v['number'] === (int)$version['number'] ? ' selected' : '' ?>>
-              Version v<?= (int)$v['number'] ?><?= $i === 0 ? ' (aktuell)' : '' ?>
-            </option>
-          <?php endforeach; ?>
-        </select>
+        <?php /* Die native Auswahl liegt unsichtbar über dem Badge. So bleiben iPhone-Auswahl und Tastatur erhalten. */ ?>
+        <span class="review-top__vpick">
+          <span class="review-top__vlabel">v<?= (int)$version['number'] ?><svg width="10" height="7" viewBox="0 0 10 7" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M1 1.2l4 4 4-4"/></svg></span>
+          <select id="version-select" class="review-top__vselect" aria-label="Version">
+            <?php foreach ($versions as $i => $v): ?>
+              <option value="<?= $i === 0 ? '' : '?v=' . (int)$v['number'] ?>"<?= (int)$v['number'] === (int)$version['number'] ? ' selected' : '' ?>>v<?= (int)$v['number'] ?></option>
+            <?php endforeach; ?>
+          </select>
+        </span>
       <?php else: ?>
         <span class="review-top__vlabel">v<?= (int)$version['number'] ?></span>
       <?php endif; ?>

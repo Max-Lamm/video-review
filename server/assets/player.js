@@ -242,6 +242,15 @@ window.ReviewControls = (function () {
       var d = duration();
       video.currentTime = Math.max(0, Math.min(d || Infinity, video.currentTime + delta));
     }
+    // Ein Frame vor oder zurück, vom angezeigten Frame aus, und die Wiedergabe
+    // hält an. Ohne Framerate gilt 1/25 s.
+    function stepFrame(dir) {
+      var rate = fps || 25;
+      video.pause();
+      var d = duration();
+      var t = (Math.round(video.currentTime * rate) + dir) / rate;
+      video.currentTime = Math.max(0, Math.min(d || Infinity, t));
+    }
     // Springt zur Stelle und startet die Wiedergabe nicht, wie in Frame.io.
     function seekTo(t) {
       try {
@@ -379,20 +388,21 @@ window.ReviewControls = (function () {
     ["play", "pause", "ended"].forEach(function (e) { video.addEventListener(e, activity); });
 
     /* ----- Tastatur ----- */
-    // Leertaste spielt und pausiert, Pfeile springen 5 s. Beides nur, wenn
-    // kein Feld und kein Knopf den Fokus hat. Knöpfe lösen per Leertaste
-    // selbst aus, am Regler gehören die Pfeile dem Regler.
+    // Leertaste spielt und pausiert, Pfeile springen 1 s, Shift und Pfeil
+    // 1 Frame. Das gilt nur, wenn kein Feld und kein Knopf den Fokus hat. Knöpfe
+    // lösen per Leertaste selbst aus, am Lautstärkeregler bleiben die Pfeile dort.
     document.addEventListener("keydown", function (ev) {
       if (ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey) return;
       // Nach dem Spulen hat der Regler den Fokus. Er ignoriert die Leertaste,
-      // also spielt sie dort trotzdem. Die Pfeile bleiben beim Regler.
+      // also spielt sie dort trotzdem. Die Pfeile gelten am Zeitregler wie überall.
       var onRange = ev.target && ev.target.matches && ev.target.matches("input[type=range]");
-      if (isField(ev.target) && !(onRange && ev.key === " ")) return;
+      var arrow = ev.key === "ArrowLeft" || ev.key === "ArrowRight";
+      if (isField(ev.target) && !(onRange && ev.key === " ") && !(ev.target === seek && arrow)) return;
       var handled = true;
       switch (ev.key) {
         case " ": togglePlay(); break;
-        case "ArrowLeft": seekBy(-5); break;
-        case "ArrowRight": seekBy(5); break;
+        case "ArrowLeft": if (ev.shiftKey) stepFrame(-1); else seekBy(-1); break;
+        case "ArrowRight": if (ev.shiftKey) stepFrame(1); else seekBy(1); break;
         default: handled = false;
       }
       if (handled) { ev.preventDefault(); activity(); }
