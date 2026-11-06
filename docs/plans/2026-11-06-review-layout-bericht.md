@@ -66,7 +66,6 @@ Die Tests laufen nur in Chrome. Diese Punkte lassen sich nur von Hand prüfen:
 - [ ] iPhone quer: Popup mit offener Tastatur. Bleiben Felder und × erreichbar?
 - [ ] iPhone: Regler mit dem Finger ziehen und antippen. Der Griff ist nur 2 px breit. Falls Spulen schwer geht, folgt ein breiterer Griff.
 - [ ] iPhone: Beim Tippen in ein Feld zoomt die Seite nicht.
-- [ ] Safari: Lostippen im Vollbild, siehe offene Entscheidung.
 - [ ] iPhone: Namen und E-Mail ergänzt der Browser automatisch. Enter sendet.
 - [ ] Resolve: ein per Timecode angesprungener Frame gegen den EDL-Marker. Höchstens 1 Frame Abweichung. Mit einem 23,976-Video prüfen, nicht nur mit 25 fps.
 - [ ] Admin: Der Name eines Kommentars ist ein `mailto:`-Link. Die EDL enthält keine E-Mail.
@@ -105,7 +104,7 @@ Behoben, jeder Fix mit Test:
 
 Nicht behoben:
 
-- **Offene Entscheidung:** Tippen im Vollbild tut nichts, weil das Textfeld außerhalb des Vollbilds liegt. Der Fix würde das Vollbild beim ersten Tastendruck verlassen.
+- Tippen im Vollbild tut nichts, weil das Textfeld außerhalb des Vollbilds liegt. Max hat am 2026-11-06 entschieden: Das bleibt so, im Vollbild entsteht kein Kommentar.
 - Spulen am iPhone mit dem 2-px-Griff. Der Prüfer stützt sich auf Wissen über WebKit und hat es nicht am Gerät geprüft. Es steht in der Handabnahme.
 
 ## Bekannte kleine Mängel
