@@ -57,7 +57,7 @@ async function createVideo(ctx, csrf, fields, opts = {}) {
 async function readyVersion(ctx, csrf, versionId, guid, opts = {}) {
   if (opts.hoch) hochGuids.add(guid);
   await api(ctx, csrf, 'POST', `/admin/versions/${versionId}/uploaded`);
-  await fakeStatus(guid, { status: 4, framerate: 25, length: opts.hoch ? 6 : 10,
+  await fakeStatus(guid, { status: 4, framerate: opts.fps === undefined ? 25 : opts.fps, length: opts.hoch ? 6 : 10,
     width: opts.hoch ? 360 : 640, height: opts.hoch ? 640 : 360 });
   // Der Status wird beim nächsten Lesen abgeholt.
   await api(ctx, csrf, 'GET', '/admin/library');
@@ -635,6 +635,46 @@ test('Punkt 12: Entwurf Hochkant-Layout', async ({ browser, admin, csrf }) => {
   eq('ohne Metadaten: keine Videobreite', 0, await page2.evaluate(() => document.getElementById('player').videoWidth));
   ok('9:16 aus dem Poster erkannt');
   await ctx2.close();
+});
+
+test('Timecode: Anzeige und Eingabe stimmen mit der EDL überein', async ({ browser, admin, csrf }) => {
+  for (const fps of [25, 23.976]) {
+    const v = await createVideo(admin, csrf, { title: 'e2e-tc-' + fps }, { fps });
+    const zeiten = [5.48, 7.0, 3.2];
+    for (const t of zeiten) await addComment(admin, v.slug, 'Anna', t, 'tc ' + t);
+    const edl = await (await admin.request.get(`${base}/admin/versions/${v.version_id}/edl`)).text();
+    const ctx = await newContext(browser);
+    const page = await ctx.newPage();
+    await page.goto(`${base}/r/${v.slug}`);
+    check(`${fps} fps: ReviewTime ist geladen`, await page.evaluate(() => !!window.ReviewTime));
+    for (const t of zeiten) {
+      const tc = await page.evaluate(([x, f]) => window.ReviewTime.format(x, f), [t, fps]);
+      check(`${fps} fps: ${t} s ist ${tc}, wie in der EDL`, edl.includes(' ' + tc + ' '));
+      const zurueck = await page.evaluate(([s, f]) => window.ReviewTime.parse(s, f, 60), [tc, fps]);
+      check(`${fps} fps: ${tc} zurück ergibt ${t} s`, zurueck !== null && Math.abs(zurueck - t) <= 0.5 / fps + 1e-9);
+    }
+    await ctx.close();
+  }
+
+  const ctx = await newContext(browser);
+  const page = await ctx.newPage();
+  const v = await createVideo(admin, csrf, { title: 'e2e-tc-fest' });
+  await page.goto(`${base}/r/${v.slug}`);
+  const f = (...a) => page.evaluate(([x, y]) => window.ReviewTime.format(x, y), a);
+  const p = (...a) => page.evaluate(([s, fp, d]) => window.ReviewTime.parse(s, fp, d), a);
+  eq('format 0 s bei 25 fps', '01:00:00:00', await f(0, 25));
+  eq('format 7 s bei 25 fps', '01:00:07:00', await f(7, 25));
+  eq('format ohne Framerate', '0:07', await f(7, null));
+  eq('format ohne Framerate über einer Stunde', '1:02:05', await f(3725, null));
+  check('parse voller Timecode', Math.abs((await p('01:00:07:12', 25, 60)) - 7.48) < 1e-9);
+  eq('parse Minuten und Sekunden', 31, await p('0:31', 25, 60));
+  eq('parse Sekunden', 12, await p('12', 25, 60));
+  eq('parse Frames ohne Framerate', null, await p('01:00:07:12', null, 60));
+  eq('parse vor dem Start', null, await p('00:59:00:00', 25, 60));
+  eq('parse hinter dem Ende', null, await p('99:00', 25, 60));
+  eq('parse Frame-Teil zu groß', null, await p('01:00:07:25', 25, 60));
+  eq('parse Unsinn', null, await p('abc', 25, 60));
+  await ctx.close();
 });
 
 /* ---------- Start ---------- */
