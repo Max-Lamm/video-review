@@ -953,6 +953,90 @@ test('Punkt 16: E-Mail im Popup, nur für den Admin sichtbar', async ({ browser,
   await ctx2.close();
 });
 
+test('Punkt 17: Handy-Layout', async ({ browser, admin, csrf }) => {
+  const p = await createProject(admin, csrf, { title: 'e2e-handy-proj', download: 'both' });
+  const quer = await createVideo(admin, csrf, { title: 'e2e-handy-quer', project_id: p.id });
+  const hoch = await createVideo(admin, csrf, { title: 'e2e-handy-hoch', project_id: p.id }, { hoch: true });
+  await addComment(admin, quer.slug, 'Anna', 2, 'bei zwei');
+  const ctx = await newContext(browser, { viewport: { width: 375, height: 800 }, hasTouch: true, isMobile: true });
+  await ctx.addInitScript(() => { localStorage.setItem('mgr_name', 'Handy'); localStorage.setItem('mgr_email', 'handy@example.com'); });
+  const page = await ctx.newPage();
+  const vis = (sel) => page.isVisible(sel);
+
+  for (const [label, v] of [['16:9', quer], ['9:16', hoch]]) {
+    await page.goto(`${base}/p/${p.slug}/${v.slug}`);
+    await waitForVideo(page);
+    check(`${label}: kein seitliches Scrollen`, (await page.evaluate(() => document.documentElement.scrollWidth)) <= 375);
+    check(`${label}: Seite scrollt nicht`, (await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)));
+    const stage = await page.locator('#stage').boundingBox();
+    check(`${label}: Videofläche höchstens 42 % der Fensterhöhe (${stage.height.toFixed(0)} px)`, stage.height <= 800 * 0.42 + 1);
+    const y = async (sel) => (await page.locator(sel).first().boundingBox()).y;
+    const ys = [await y('#review-top'), await y('#stage'), await y('#bar'), await y('#side .filter'), await y('#comments'), await y('.composer')];
+    check(`${label}: Reihenfolge Kopf, Video, Leiste, Filter, Liste, Textfeld`, ys.every((v2, i) => i === 0 || v2 > ys[i - 1]));
+    const comp = await page.locator('.composer').boundingBox();
+    check(`${label}: Textfeld liegt unten im Fenster`, comp.y + comp.height <= 800.5 && 800 - (comp.y + comp.height) < 2);
+    eq(`${label}: Kommentarliste scrollt selbst`, 'auto', await page.evaluate(() => getComputedStyle(document.getElementById('comments')).overflowY));
+    await shot(page, 'p17-handy-' + label.replace(':', 'x'));
+  }
+
+  // Kopfleiste: nur Videoname, Version, Download-Symbol, Burger.
+  await page.goto(`${base}/p/${p.slug}/${quer.slug}`);
+  await waitForVideo(page);
+  eq('Kopf: Logo verborgen', false, await vis('.review-top__logo'));
+  eq('Kopf: Zurück-Link verborgen', false, await vis('.review-top .review__back'));
+  eq('Kopf: Datum verborgen', false, await vis('#version-date'));
+  eq('Kopf: Spalten-Knopf verborgen', false, await vis('#side-toggle'));
+  eq('Lautstärke-Regler verborgen', false, await vis('.pc__vol'));
+  eq('Kopf: Videoname sichtbar', true, await vis('.review-top__title'));
+  eq('Kopf: Version sichtbar', true, await vis('.review-top__vlabel'));
+  eq('Kopf: Download sichtbar', true, await vis('#dl-toggle'));
+  eq('Kopf: Burger sichtbar', true, await vis('#burger'));
+  check('Download ist nur ein Symbol', (await page.locator('#dl-toggle').boundingBox()).width <= 56);
+  eq('Download hat einen Namen für Screenreader', 'Download', await page.getAttribute('#dl-toggle', 'aria-label'));
+  await page.tap('#burger');
+  check('Menü: Zurück-Link ist sichtbar', await vis('#menu .review-menu__back'));
+  eq('Menü: Zurück-Link zeigt auf das Projekt', `/p/${p.slug}`, await page.getAttribute('#menu .review-menu__back', 'href'));
+  const menu = await page.locator('#menu').boundingBox();
+  check('Menü passt ins Fenster', menu.x >= 0 && menu.x + menu.width <= 375 && menu.y + menu.height <= 800);
+  await page.keyboard.press('Escape');
+
+  // Touch-Ziele mindestens 44 px hoch.
+  const klein = await page.evaluate(() => {
+    const sel = '.review-top button, .review-top a.btn, .review-top select, .pc__btn, .pc__tc, .composer textarea, .composer .btn, .filter .linkbtn';
+    return [...document.querySelectorAll(sel)]
+      .filter((e) => e.offsetParent !== null)
+      .map((e) => ({ n: (e.id || e.className || e.tagName).toString().split(' ')[0], h: Math.round(e.getBoundingClientRect().height * 10) / 10 }))
+      .filter((r) => r.h < 43.5);
+  });
+  check(`Touch-Ziele mindestens 44 px hoch${klein.length ? ' (zu klein: ' + JSON.stringify(klein) + ')' : ''}`, klein.length === 0);
+  check('Bedienzeile: Zeitfeld überdeckt keinen Knopf', await page.evaluate(() => {
+    const tc = document.getElementById('tc').getBoundingClientRect();
+    return [...document.querySelectorAll('.pc__row .pc__btn')].every((b) => {
+      const r = b.getBoundingClientRect();
+      return r.right <= tc.left + 0.5 || r.left >= tc.right - 0.5;
+    });
+  }));
+  check('Regler auf Touch mindestens 28 px hoch', (await page.locator('.pc__seek').boundingBox()).height >= 28);
+  await ctx.close();
+
+  // Popup am Handy: passt ins Fenster, Felder mit Browser-Vorschlag.
+  const ctx2 = await newContext(browser, { viewport: { width: 375, height: 800 }, hasTouch: true, isMobile: true });
+  const p2 = await ctx2.newPage();
+  await p2.goto(`${base}/p/${p.slug}/${quer.slug}`);
+  await waitForVideo(p2);
+  await p2.tap('#body');
+  await p2.keyboard.type('Hallo vom Handy');
+  await p2.keyboard.press('Enter');
+  check('Popup erscheint am Handy', await p2.isVisible('#who'));
+  const pop = await p2.locator('#who').boundingBox();
+  check('Popup passt ins Fenster', pop.x >= 0 && pop.x + pop.width <= 375 && pop.y >= 0 && pop.y + pop.height <= 800);
+  eq('Namensfeld: autocomplete name', 'name', await p2.getAttribute('#who-name', 'autocomplete'));
+  eq('E-Mail-Feld: autocomplete email', 'email', await p2.getAttribute('#who-email', 'autocomplete'));
+  eq('E-Mail-Feld: Typ email', 'email', await p2.getAttribute('#who-email', 'type'));
+  await shot(p2, 'p17-handy-popup');
+  await ctx2.close();
+});
+
 /* ---------- Start ---------- */
 
 (async () => {

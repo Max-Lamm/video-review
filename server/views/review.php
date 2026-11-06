@@ -36,16 +36,15 @@
     <div class="review-top__tools">
       <?php if ($download === 'both'): ?>
         <div class="dlmenu">
-          <button type="button" class="btn btn--quiet btn--small" id="dl-toggle" aria-haspopup="true" aria-expanded="false">Download ▾</button>
+          <button type="button" class="btn btn--quiet btn--small review-top__dl" id="dl-toggle" aria-label="Download" aria-haspopup="true" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg><span class="review-top__dltext">Download ▾</span></button>
           <div class="dlmenu__list" id="dl-list" hidden>
             <a href="/api/review/<?= e($slug) ?>/download?file=mp4">MP4 (bis 1080p)</a>
             <a href="/api/review/<?= e($slug) ?>/download?file=original">Original</a>
           </div>
         </div>
       <?php elseif ($download !== 'off'): ?>
-        <a class="btn btn--quiet btn--small" href="/api/review/<?= e($slug) ?>/download">
-          <?= $download === 'original' ? 'Original herunterladen' : 'Video herunterladen' ?>
-        </a>
+        <?php $dlText = $download === 'original' ? 'Original herunterladen' : 'Video herunterladen'; ?>
+        <a class="btn btn--quiet btn--small review-top__dl" href="/api/review/<?= e($slug) ?>/download" aria-label="<?= e($dlText) ?>"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg><span class="review-top__dltext"><?= e($dlText) ?></span></a>
       <?php endif; ?>
       <button type="button" class="review-top__icon is-on" id="side-toggle" aria-pressed="true" aria-label="Kommentare ausblenden" title="Kommentare ein- oder ausblenden">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
@@ -58,6 +57,9 @@
           <p class="review-menu__who" id="menu-who"></p>
           <button type="button" class="review-menu__item" id="menu-edit">Name und E-Mail ändern</button>
           <hr class="review-menu__sep">
+          <?php if ($backUrl !== null): ?>
+            <a class="review-menu__back" href="<?= e($backUrl) ?>">← <?= e($backTitle) ?></a>
+          <?php endif; ?>
           <a href="https://maxlamm.de">maxlamm.de</a>
           <a href="https://maxlamm.de/impressum/">Impressum</a>
           <a href="https://maxlamm.de/datenschutz/">Datenschutz</a>

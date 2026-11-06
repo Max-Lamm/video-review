@@ -192,19 +192,26 @@ a.tile:hover .tile__title { color: var(--accent); }
   background: var(--bg); border: 0; border-top: 1px solid var(--border); border-radius: 0;
 }
 
-/* Unter 760 px steht alles untereinander und die Seite scrollt. Das Feinwerk
-   für das Handy folgt in einem eigenen Schritt. */
+/* Handy (unter 760 px): dasselbe feste Fenster, aber untereinander. Oben
+   Kopfleiste, Video und Leiste, darunter die Kommentarliste, die allein
+   scrollt, und unten fest das Textfeld. */
+.review-top__dl svg { display: none; }
+.review-menu__back { display: none; }
 @media (max-width: 759px) {
-  body.review-page { height: auto; overflow: auto; }
-  body.review-page .app { height: auto; }
-  .review { display: block; height: auto; }
-  .review-top { position: sticky; top: 0; z-index: 20; height: 44px; }
-  .review-work { display: block; }
+  .review-top { gap: 8px; padding: 0 8px; }
+  .review-top__logo, .review__back, .review-top__sep, .review-top__date, #side-toggle { display: none; }
+  .review-top__dl { padding: 0 12px; }
+  .review-top__dl svg { display: block; }
+  .review-top__dltext { display: none; }
+  .review-menu__back { display: block; }
+  /* Drei Knöpfe links brauchen mehr Platz als einer rechts, deshalb keine gleich breiten Außenspalten. */
+  .pc .pc__row { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .pc .pc__middle { display: flex; justify-content: center; min-width: 0; }
+  .review-work { display: flex; flex-direction: column; }
+  .review-main { flex: none; }
   .stage { flex: none; width: 100%; max-height: 42dvh; aspect-ratio: var(--ratio, 16 / 9); }
-  .review.is-side-closed .review-side { display: flex; }
-  #side-toggle { display: none; }
-  .review-side { border-left: 0; }
-  .review-side .comments { overflow: visible; }
+  /* Die Spalte lässt sich am Handy nicht ausblenden, ein gespeicherter Zustand gilt dort nicht. */
+  .review-side, .review.is-side-closed .review-side { display: flex; flex: 1 1 auto; min-height: 0; border-left: 0; border-top: 1px solid var(--border); }
 }
 
 /* ---------- Player ---------- */
@@ -605,6 +612,21 @@ a.tile:hover .tile__title { color: var(--accent); }
 .who input + input { margin-top: 8px; }
 .who__error { margin: 6px 0 0; font-size: 13px; }
 .who__save { width: 100%; margin-top: 10px; }
+
+/* ---------- Touch: Ziele mindestens 44 px ---------- */
+
+@media (pointer: coarse) {
+  .review-top__icon { width: 44px; height: 44px; }
+  .pc__row { height: 44px; }
+  .pc__btn { width: 44px; height: 44px; }
+  .pc__speedlist { bottom: 44px; }
+  .pc input.pc__tc { min-height: 44px; }
+  /* Der Regler wird höher, damit der Finger ihn trifft. Ein Drittel mehr, ohne dass die Leiste zu hoch wird. */
+  .pc input.pc__seek { height: 28px; }
+  .marker::after { content: ""; position: absolute; inset: -13px; }
+  .review-side .filter { padding-top: 0; padding-bottom: 0; }
+  .review-side .filter .linkbtn { display: inline-flex; align-items: center; min-height: 44px; }
+}
 
 /* ---------- Kommentarliste ---------- */
 
