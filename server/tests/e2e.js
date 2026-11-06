@@ -165,7 +165,7 @@ test('Punkt 1: Tippen ohne Klick fokussiert das Textfeld', async ({ browser, adm
   eq('Feld hat den Fokus', 'body', await page.evaluate(() => document.activeElement.id));
   eq('Erstes Zeichen ist im Feld', 'ab', await page.inputValue('#body'));
   check('Video pausiert', await page.evaluate(() => document.getElementById('player').paused));
-  check('Zeitchip zeigt Timecode', /bei \d+:\d\d/.test(await page.textContent('#chip')));
+  check('Zeitchip zeigt Timecode', /^\d\d:\d\d:\d\d:\d\d$/.test((await page.textContent('#chip .timechip__t')).trim()));
 
   // Kürzel und Leertaste bleiben beim Browser.
   await page.fill('#body', '');
@@ -342,9 +342,9 @@ test('Punkt 7: Player im Homepage-Look mit Tempo', async ({ browser, admin, csrf
   await page.keyboard.type('x');
   eq('Spulen: Tippen schreibt in das Feld', 'x', await page.inputValue('#body'));
   check('Spulen: Video pausiert', await page.evaluate(() => document.getElementById('player').paused));
-  const chip = await page.textContent('#chip');
-  const m = chip.match(/(\d+):(\d\d)/);
-  check(`Spulen: Zeitchip nahe 0:06 (${chip.trim()})`, m && Math.abs(Number(m[1]) * 60 + Number(m[2]) - 6) <= 2);
+  const chip = (await page.textContent('#chip .timechip__t')).trim();
+  const chipSek = await page.evaluate((c) => window.ReviewTime.parse(c, 25, 10), chip);
+  check(`Spulen: Zeitchip nahe 01:00:06:00 (${chip})`, chipSek !== null && Math.abs(chipSek - 6) <= 2);
 
   // Außerhalb des Vollbilds bleibt die Leiste immer sichtbar.
   await page.fill('#body', '');
@@ -750,6 +750,85 @@ test('Punkt 14: Bedienleiste unter dem Video und Timecode-Eingabe', async ({ bro
   await p2.waitForFunction(() => Math.abs(document.getElementById('player').currentTime - 4) < 0.05);
   ok('ohne Framerate: M:SS springt');
   await ctx2.close();
+});
+
+test('Punkt 15: Zeit-Chip, framegenaue Stelle und Spalte beim Tippen', async ({ browser, admin, csrf }) => {
+  const v = await createVideo(admin, csrf, { title: 'e2e-chip' });
+  await addComment(admin, v.slug, 'Anna', 6, 'bei sechs');
+  const ctx = await newContext(browser);
+  const page = await ctx.newPage();
+  const posts = [];
+  page.on('request', (r) => { if (r.method() === 'POST' && /\/comments(\?|$)/.test(r.url())) posts.push(JSON.parse(r.postData())); });
+  await page.goto(`${base}/r/${v.slug}`);
+  await waitForVideo(page);
+  await page.waitForSelector('.comment');
+  await page.evaluate(() => { document.getElementById('player').muted = true; });
+  const jump = async (txt) => { await page.click('#tc'); await page.fill('#tc', txt); await page.press('#tc', 'Enter'); };
+  const chip = async () => (await page.textContent('#chip .timechip__t')).trim();
+  const frozen = () => page.evaluate(() => document.getElementById('chip').classList.contains('is-frozen'));
+
+  // Der Chip ist von Anfang an da und läuft mit der Position mit.
+  check('Chip ist sichtbar', await page.isVisible('#chip'));
+  eq('Chip zeigt den Start', '01:00:00:00', await chip());
+  await jump('0:03');
+  check('Chip folgt dem Sprung', await until(async () => (await chip()) === '01:00:03:00'));
+  check('Chip ist noch nicht eingefroren', !(await frozen()));
+
+  // Der erste Tastendruck friert ihn ein, auch wenn die Position danach springt.
+  await page.click('#body');
+  await page.keyboard.type('a');
+  check('Chip friert beim Tippen ein', await frozen());
+  await jump('0:07');
+  await page.waitForFunction(() => Math.abs(document.getElementById('player').currentTime - 7) < 0.05);
+  eq('eingefrorener Chip bleibt stehen', '01:00:03:00', await chip());
+
+  // Das × macht einen allgemeinen Kommentar daraus.
+  await page.fill('#author', 'Kunde Chip');
+  await page.click('#chip-x');
+  eq('allgemeiner Kommentar: Chip zeigt Allgemein', 'Allgemein', await chip());
+  await page.click('#body');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelectorAll('.comment').length === 2);
+  eq('allgemeiner Kommentar: t ist null', null, posts[0].t);
+
+  // Framegenau: 01:00:03:07 sind 3,28 s, 82 Frames bei 25 fps.
+  await jump('01:00:03:07');
+  await page.waitForFunction(() => Math.abs(document.getElementById('player').currentTime - 3.28) < 0.05);
+  await page.click('#body');
+  await page.keyboard.type('genau');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelectorAll('.comment').length === 3);
+  const t = posts[1].t;
+  check(`gesendetes t ist ein voller Frame (${t} s, ${t * 25} Frames)`, Math.abs(t * 25 - Math.round(t * 25)) < 1e-6 && Math.round(t * 25) === 82);
+  const api2 = await api(admin, null, 'GET', `/api/review/${v.slug}`);
+  check('gespeichertes t ist ein voller Frame', api2.body.comments.some((c) => c.t !== null && Math.abs(c.t * 25 - 82) < 1e-6));
+
+  // Karten, Marker und Sprechblase zeigen den Timecode.
+  const seeks = await page.$$eval('.comment .seek', (els) => els.map((e) => e.textContent.trim()));
+  check(`Karten zeigen Timecode (${seeks.join(', ')})`, seeks.length === 2 && seeks.every((x) => /^01:00:\d\d:\d\d$/.test(x)));
+  await page.hover('.marker >> nth=0');
+  check('Sprechblase zeigt Timecode', /01:00:\d\d:\d\d/.test(await page.textContent('#bubble')));
+  await page.mouse.move(5, 5);
+
+  // Spalte zu: Lostippen öffnet sie, das erste Zeichen landet im Feld.
+  await page.click('#side-toggle');
+  check('Spalte ist zu', !(await page.isVisible('#side')));
+  await page.click('.pc__play');
+  await page.waitForFunction(() => !document.getElementById('player').paused);
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.type('x');
+  check('Lostippen öffnet die Spalte', await page.isVisible('#side'));
+  eq('erstes Zeichen steht im Textfeld', 'x', await page.inputValue('#body'));
+  check('Video pausiert', await page.evaluate(() => document.getElementById('player').paused));
+  check('Stelle ist eingefroren', await frozen());
+  await page.fill('#body', '');
+
+  // Ein Marker springt, öffnet die zugeklappte Spalte aber nicht.
+  await page.click('#side-toggle');
+  check('Spalte wieder zu', !(await page.isVisible('#side')));
+  await page.click('.marker >> nth=0');
+  check('Marker öffnet die Spalte nicht', !(await page.isVisible('#side')));
+  await ctx.close();
 });
 
 /* ---------- Start ---------- */

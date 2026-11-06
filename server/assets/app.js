@@ -46,14 +46,9 @@
       .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
 
+  // Timecode wie im Player und in der EDL, ohne Framerate M:SS.
   function fmtTime(sec) {
-    sec = Math.max(0, Math.round(Number(sec) || 0));
-    var h = Math.floor(sec / 3600);
-    var m = Math.floor((sec % 3600) / 60);
-    var s = sec % 60;
-    var mm = String(m).padStart(2, "0");
-    var ss = String(s).padStart(2, "0");
-    return h > 0 ? h + ":" + mm + ":" + ss : m + ":" + ss;
+    return window.ReviewTime.format(sec, BOOT.fps);
   }
 
   function fmtDate(iso) {
@@ -257,6 +252,7 @@
     });
     v.addEventListener("timeupdate", function () {
       state.currentTime = v.currentTime || 0;
+      if (!state.stamped) renderChip();
     });
 
     state.nativeHls = v.canPlayType("application/vnd.apple.mpegurl") !== "";
@@ -588,30 +584,48 @@
       // Regler der Player-Leiste zählen nicht als Feld: Chrome fokussiert sie
       // beim Spulen, danach soll Tippen trotzdem einen Kommentar starten.
       if (t && t.closest && t.closest("input:not([type=range]), textarea, select, [contenteditable], dialog, .dlmenu")) return;
+      // Ist die Spalte zu, öffnet Lostippen sie, sonst ließe sich das Feld nicht fokussieren.
+      // Das gilt nur für diese Sitzung, gespeichert wird es nicht.
+      if (!isSideOpen()) applySide(true);
       $("body").focus();
     });
   }
 
-  function setComposerTime(t) {
+  // Die Stelle wird auf einen vollen Frame gerundet, ohne Framerate auf die Millisekunde.
+  function snapTime(t) {
+    return BOOT.fps ? Math.round(t * BOOT.fps) / BOOT.fps : Math.round(t * 1000) / 1000;
+  }
+
+  // Der Chip zeigt die laufende Position. Beim ersten Tastendruck friert er
+  // ein, das × macht daraus einen allgemeinen Kommentar.
+  function renderChip() {
     var chip = $("chip");
-    state.composerTime = (t == null ? null : Math.floor(t));
-    if (state.composerTime == null) {
-      chip.hidden = true;
-      return;
-    }
     chip.hidden = false;
-    chip.innerHTML = "bei " + fmtTime(state.composerTime) +
-      ' <button type="button" title="Ohne Zeitstempel senden" id="chip-x">×</button>';
-    $("chip-x").addEventListener("click", function () {
-      setComposerTime(null);
-      $("body").focus();
-    });
+    chip.classList.toggle("is-frozen", state.stamped);
+    var label = !state.stamped ? fmtTime(state.currentTime)
+      : (state.composerTime == null ? "Allgemein" : fmtTime(state.composerTime));
+    var canClear = state.stamped && state.composerTime != null;
+    chip.innerHTML = '<span class="timechip__t">' + esc(label) + '</span>' +
+      (canClear ? ' <button type="button" title="Ohne Zeitstempel senden" id="chip-x">×</button>' : '');
+    if (canClear) {
+      $("chip-x").addEventListener("click", function () {
+        state.composerTime = null;
+        renderChip();
+        $("body").focus();
+      });
+    }
+  }
+
+  function setComposerTime(t) {
+    state.composerTime = (t == null ? null : snapTime(t));
+    renderChip();
   }
 
   function resetDraft() {
     state.stamped = false;
     state.wasPlaying = false;
-    setComposerTime(null);
+    state.composerTime = null;
+    renderChip();
   }
 
   // Mit gespeichertem Namen zeigt die Seite nur „als Max · ändern".
@@ -727,6 +741,7 @@
     showName();
     initSide();
     initMenu();
+    renderChip();
 
     var toggleBtn = $("toggle-done");
     function updateToggle() {

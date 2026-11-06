@@ -566,8 +566,9 @@ a.tile:hover .tile__title { color: var(--accent); }
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  background: var(--accent);
-  color: var(--bg);
+  background: var(--bg-raised);
+  color: var(--text-white);
+  font-variant-numeric: tabular-nums;
   font-weight: 600;
   font-size: 0.8rem;
   letter-spacing: 0.03em;
@@ -575,6 +576,7 @@ a.tile:hover .tile__title { color: var(--accent); }
   padding: 0.35rem 0.6rem;
   white-space: nowrap;
 }
+.timechip.is-frozen { background: rgba(232, 85, 78, 0.18); color: var(--accent); }
 .timechip button {
   background: none;
   border: 0;
