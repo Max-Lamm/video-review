@@ -203,17 +203,42 @@ während die Seite offen ist, holt der Player still eine neue.
 
 ## Kommentieren
 
-Das Textfeld unter dem Video ist immer offen. Der erste Tastendruck hält das
-Video an und friert die Stelle als Chip ein („bei 0:14 ×"). Das × macht daraus
-einen allgemeinen Kommentar ohne Zeitstempel. Enter sendet, Shift+Enter macht
-eine neue Zeile (am Handy sendet Enter immer). Nach dem Senden läuft das Video
-nur weiter, wenn es vor dem Tippen lief. Der Name steht nach dem ersten
-Kommentar im Browser und lässt sich über „ändern" anpassen.
+Die Seite ist ein festes Fenster ohne Seitenscroll. Links liegt das Video,
+darunter die Leiste mit Regler, Markern und Bedienzeile. Rechts liegt die
+Kommentarspalte (320 px) mit dem Textfeld unten. Der Knopf oben rechts blendet
+die Spalte aus, der Zustand bleibt im Browser (`mgr_side_closed`). Wer bei
+geschlossener Spalte lostippt, öffnet sie für diese Sitzung. Am Handy steht
+alles untereinander und die Spalte lässt sich dort nicht ausblenden. Ein
+Layout deckt 16:9 und 9:16 ab, das Video füllt die Bühne mit `object-fit: contain`.
 
-Ein Klick auf eine Kommentarkarte springt zur Stelle, ohne Autoplay. Die Punkte
-unter dem Video zeigen beim Hover eine Sprechblase mit Timecode, Name und
-Textanfang. Auf Touch-Geräten zeigt der erste Tipp die Sprechblase, der zweite
-springt.
+Der Chip unter dem Textfeld zeigt die laufende Position. Der erste Tastendruck
+hält das Video an und friert ihn ein. Das × macht daraus einen allgemeinen
+Kommentar ohne Zeitstempel. Enter sendet, Shift+Enter macht eine neue Zeile
+(am Handy sendet Enter immer). Nach dem Senden läuft das Video nur weiter, wenn
+es vor dem Tippen lief. Die Stelle wird auf einen vollen Frame gerundet.
+
+Beim ersten Senden fragt ein Popup nach Name und E-Mail. Beides ist Pflicht,
+der Server prüft bei der E-Mail nur das Format. Beides liegt im Browser
+(`mgr_name`, `mgr_email`). „Name und E-Mail ändern“ im Burger-Menü ändert sie,
+die Änderung gilt nur für neue Kommentare. Die E-Mail sieht nur der Admin:
+Auf der Review-Seite ist der Name dann ein `mailto:`-Link. Sie steht weder in
+der API-Antwort für Kunden noch in der EDL. Kommentare vor der Umstellung haben
+keine E-Mail.
+
+Der Timecode in der Mitte der Bedienzeile ist auch ein Eingabefeld. Er läuft
+Non-Drop-Frame und beginnt immer bei `01:00:00:00`, wie die EDL. Ohne
+Framerate zeigt die Seite `M:SS`. Erlaubt sind `01:00:24:12` (nur mit
+Framerate), `0:31` und `12` (Sekunden ab Videostart). Enter springt ohne
+Autoplay. Ein ungültiger Wert oder eine Position hinter dem Ende färbt den
+Rahmen rot und springt nicht. Die Rechnung steht in `assets/timecode.js` und
+spiegelt `edl.php`.
+
+Ein Klick auf eine Kommentarkarte springt zur Stelle, ohne Autoplay. Die Marker
+sitzen direkt unter dem Regler: ein Kreis mit der Initiale in der Farbe der
+Person. Beim Hover zeigt eine Sprechblase Timecode, Name und Textanfang. Auf
+Touch-Geräten zeigt der erste Tipp die Sprechblase, der zweite springt. Das
+Vollbild nimmt Video, Leiste und Marker mit. Nur dort liegt die Leiste über dem
+Bild und blendet sich bei Wiedergabe nach 2,5 s aus.
 
 ## Bearbeiten und EDL-Export
 
