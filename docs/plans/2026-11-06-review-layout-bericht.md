@@ -1,6 +1,6 @@
 # Kundenansicht Player zuerst: Bericht
 
-Stand: 2026-11-06. Branch `review-layout`, noch nicht in `main`, nicht deployt.
+Stand: 2026-11-06. In `main` gemergt, gepusht und deployt. Backup: `review-data/review-bunny.sqlite.vor-layout-20261106-1455`. Der Datenschutztext ist noch nicht veröffentlicht.
 Spec: `docs/specs/2026-11-06-review-layout-design.md`. Plan: `docs/plans/2026-11-06-review-layout-plan.md`.
 
 ## Stand
@@ -48,13 +48,13 @@ Nicht gebaut, wie in der Spec: Dauer-Marker (nach dem ersten Kunden-Review), Loo
 2. Datenbank sichern: `review-data/review-bunny.sqlite.vor-layout-<Datum>` auf dem Server.
 3. Max gibt den Merge frei: `review-layout` nach `main`.
 4. `./deploy.sh`.
-5. Einmal die Seite aufrufen. Die Migration läuft bei der ersten Anfrage und legt `comments.email` an. Das Backup aus Schritt 2 muss also vorher liegen.
+5. Eine Seite mit Datenbankzugriff aufrufen. Die Login-Seite reicht nicht. Die Migration läuft beim ersten Datenbankzugriff und legt `comments.email` an. Das Backup aus Schritt 2 muss also vorher liegen.
 6. Auf der Live-Seite prüfen: ein Review öffnen, kommentieren, Popup, Timecode-Eingabe, Burger-Menü.
 7. Nach `origin` pushen.
 
 Ein Kunde, der die Seite beim Deploy schon offen hat, bekommt beim Senden die Meldung „E-Mail fehlt oder ist ungültig“. Nach dem Neuladen läuft alles. Der Text seines Entwurfs ist dann je nach Browser weg oder kommt ohne Stelle zurück.
 
-Die Timecode-Rechnung ist nur mit PHP 8.5 geprüft. Der Server läuft laut README mit PHP 8.3. Die Resolve-Prüfung unten deckt das ab, wenn sie die EDL vom Server nutzt.
+Die Rundung ist mit PHP 8.3.36 vom Server geprüft: Bei 180.000 Fällen je Eingabeart stimmen Frame-Stellen und Zeiten mit 3 Dezimalen mit dem JavaScript überein. Nur exakte Halbframes weichen ab (7.025 Fälle). Gespeicherte Stellen sind volle Frames, das tritt also nicht auf.
 
 ## Handabnahme durch Max
 
