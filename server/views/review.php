@@ -9,61 +9,94 @@
 /** @var ?string $backTitle */
 /** @var bool $isAdmin */
 ?>
-<main class="review">
-  <div class="review__head">
-    <h1 class="page-title"><?= e($videoTitle) ?></h1>
-  </div>
+<main class="review" id="review">
+  <header class="review-top" id="review-top">
+    <img class="review-top__logo" src="/assets/logo.png" width="22" height="22" alt="maxlamm">
 
-  <?php if ($backUrl !== null): ?>
-    <div class="review__bar">
-      <a class="review__back" href="<?= e($backUrl) ?>">← <?= e($backTitle) ?></a>
+    <div class="review-top__crumbs">
+      <?php if ($backUrl !== null): ?>
+        <a class="review__back" href="<?= e($backUrl) ?>">← <?= e($backTitle) ?></a>
+        <span class="review-top__sep" aria-hidden="true">/</span>
+      <?php endif; ?>
+      <h1 class="review-top__title"><?= e($videoTitle) ?></h1>
+      <?php if (count($versions) > 1): ?>
+        <select id="version-select" class="review-top__version" aria-label="Version">
+          <?php foreach ($versions as $i => $v): ?>
+            <option value="<?= $i === 0 ? '' : '?v=' . (int)$v['number'] ?>"<?= (int)$v['number'] === (int)$version['number'] ? ' selected' : '' ?>>
+              Version v<?= (int)$v['number'] ?><?= $i === 0 ? ' (aktuell)' : '' ?>
+            </option>
+          <?php endforeach; ?>
+        </select>
+      <?php else: ?>
+        <span class="review-top__vlabel">v<?= (int)$version['number'] ?></span>
+      <?php endif; ?>
+      <span class="review-top__date" id="version-date">hochgeladen am <?= e(date('d.m.Y', strtotime((string)$version['created_at']))) ?></span>
     </div>
-  <?php endif; ?>
 
-  <div class="review-grid">
-    <div class="review-grid__main">
-      <div class="review__stand">
-        <?php if (count($versions) > 1): ?>
-          <select id="version-select" class="review__version" aria-label="Version">
-            <?php foreach ($versions as $i => $v): ?>
-              <option value="<?= $i === 0 ? '' : '?v=' . (int)$v['number'] ?>"<?= (int)$v['number'] === (int)$version['number'] ? ' selected' : '' ?>>
-                Version v<?= (int)$v['number'] ?><?= $i === 0 ? ' (aktuell)' : '' ?>
-              </option>
-            <?php endforeach; ?>
-          </select>
-        <?php else: ?>
-          <span class="review__vlabel">Version v<?= (int)$version['number'] ?></span>
+    <div class="review-top__tools">
+      <?php if ($download === 'both'): ?>
+        <div class="dlmenu">
+          <button type="button" class="btn btn--quiet btn--small" id="dl-toggle" aria-haspopup="true" aria-expanded="false">Download ▾</button>
+          <div class="dlmenu__list" id="dl-list" hidden>
+            <a href="/api/review/<?= e($slug) ?>/download?file=mp4">MP4 (bis 1080p)</a>
+            <a href="/api/review/<?= e($slug) ?>/download?file=original">Original</a>
+          </div>
+        </div>
+      <?php elseif ($download !== 'off'): ?>
+        <a class="btn btn--quiet btn--small" href="/api/review/<?= e($slug) ?>/download">
+          <?= $download === 'original' ? 'Original herunterladen' : 'Video herunterladen' ?>
+        </a>
+      <?php endif; ?>
+      <button type="button" class="review-top__icon is-on" id="side-toggle" aria-pressed="true" aria-label="Kommentare ausblenden" title="Kommentare ein- oder ausblenden">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
+      </button>
+      <div class="review-top__menuwrap">
+        <button type="button" class="review-top__icon" id="burger" aria-haspopup="true" aria-expanded="false" aria-label="Menü" title="Menü">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+        <div class="review-menu" id="menu" hidden>
+          <a href="https://maxlamm.de">maxlamm.de</a>
+          <a href="https://maxlamm.de/impressum/">Impressum</a>
+          <a href="https://maxlamm.de/datenschutz/">Datenschutz</a>
+          <a href="https://maxlamm.de/agb/">AGB</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="review-work">
+    <section class="review-main">
+      <div class="stage" id="stage">
+        <div class="player">
+          <video id="player" playsinline preload="metadata"<?php if ($posterUrl !== null): ?> poster="<?= e($posterUrl) ?>"<?php endif; ?> controlslist="nodownload" tabindex="-1"></video>
+        </div>
+        <p class="error" id="player-error" hidden>Das Video lässt sich gerade nicht laden. Bitte lade die Seite neu.</p>
+      </div>
+
+      <div class="player-bar" id="bar">
+        <div class="markers" id="markers">
+          <div class="markers__track"></div>
+          <div class="bubble" id="bubble" hidden></div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="review-side" id="side">
+      <div class="filter">
+        <span id="count"></span>
+        <?php if ($isAdmin && $version['fps'] !== null): ?>
+          <?php /* Nur für den eingeloggten Betreiber, die Route prüft den Login selbst. Ohne fps antwortet sie mit 409. */ ?>
+          <a class="btn btn--ghost btn--small" id="edl" href="/admin/versions/<?= (int)$version['id'] ?>/edl">EDL</a>
         <?php endif; ?>
-        <span class="review__date" id="version-date">hochgeladen am <?= e(date('d.m.Y', strtotime((string)$version['created_at']))) ?></span>
+        <button type="button" class="linkbtn" id="toggle-done"></button>
       </div>
-      <div class="player">
-        <video id="player" playsinline preload="metadata"<?php if ($posterUrl !== null): ?> poster="<?= e($posterUrl) ?>"<?php endif; ?> controlslist="nodownload" tabindex="-1"></video>
-      </div>
-      <p class="error" id="player-error" hidden>Das Video lässt sich gerade nicht laden. Bitte lade die Seite neu.</p>
-
-      <div class="markers" id="markers">
-        <div class="markers__track"></div>
-        <div class="bubble" id="bubble" hidden></div>
-      </div>
+      <div class="comments" id="comments"></div>
 
       <div class="composer">
         <div class="composer__meta">
           <span class="timechip" id="chip" hidden></span>
           <span class="composer__as" id="as" hidden>als <strong id="as-name"></strong> · <button type="button" class="linkbtn" id="as-edit">ändern</button></span>
           <span class="composer__sent" id="sent" aria-live="polite"></span>
-          <?php if ($download === 'both'): ?>
-            <div class="dlmenu composer__dl">
-              <button type="button" class="btn btn--quiet" id="dl-toggle" aria-haspopup="true" aria-expanded="false">Download ▾</button>
-              <div class="dlmenu__list" id="dl-list" hidden>
-                <a href="/api/review/<?= e($slug) ?>/download?file=mp4">MP4 (bis 1080p)</a>
-                <a href="/api/review/<?= e($slug) ?>/download?file=original">Original</a>
-              </div>
-            </div>
-          <?php elseif ($download !== 'off'): ?>
-            <a class="btn btn--quiet composer__dl" href="/api/review/<?= e($slug) ?>/download">
-              <?= $download === 'original' ? 'Original herunterladen' : 'Video herunterladen' ?>
-            </a>
-          <?php endif; ?>
         </div>
         <input id="author" placeholder="Dein Name" maxlength="60" autocomplete="name">
         <textarea id="body" rows="2" maxlength="2000"
@@ -73,18 +106,6 @@
           <button class="btn" id="send">Senden</button>
         </div>
       </div>
-    </div>
-
-    <aside class="review-grid__side">
-      <div class="filter">
-        <span id="count"></span>
-        <?php if ($isAdmin && $version['fps'] !== null): ?>
-          <?php /* Nur für den eingeloggten Betreiber, die Route prüft den Login selbst. Ohne fps antwortet sie mit 409. */ ?>
-          <a class="btn btn--ghost" id="edl" href="/admin/versions/<?= (int)$version['id'] ?>/edl">EDL</a>
-        <?php endif; ?>
-        <button class="btn btn--ghost" id="toggle-done"></button>
-      </div>
-      <div class="comments" id="comments"></div>
     </aside>
   </div>
 </main>

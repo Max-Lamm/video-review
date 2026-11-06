@@ -45,7 +45,7 @@ code {
 /* ---------- Container ---------- */
 
 .narrow { max-width: 420px; }
-.review__head, .admin__head { margin-bottom: 1.5rem; }
+.admin__head { margin-bottom: 1.5rem; }
 .admin__head {
   display: flex;
   align-items: flex-end;
@@ -62,31 +62,65 @@ code {
   margin-bottom: 1.5rem;
 }
 
-/* ---------- Kopfzeile über dem Player ---------- */
+/* ---------- Review-Seite: festes Fenster ohne Seitenscroll ---------- */
 
-.review__bar {
+body.review-page { height: 100dvh; min-height: 0; overflow: hidden; }
+body.review-page .app { max-width: none; height: 100dvh; margin: 0; padding: 0; }
+.review {
+  height: 100%;
+  display: grid;
+  grid-template-rows: 44px minmax(0, 1fr);
+  background: var(--bg);
+}
+
+.review-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
-  margin-bottom: 1rem;
+  gap: 12px;
+  min-width: 0;
+  padding: 0 12px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
 }
-.review__back { color: var(--text-light); text-decoration: none; font-weight: 600; overflow-wrap: anywhere; }
+.review-top__logo { display: block; flex: none; border-radius: 4px; }
+.review-top__crumbs { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; white-space: nowrap; }
+.review__back { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-light); text-decoration: none; font-weight: 600; }
 .review__back:hover { color: var(--text-white); }
-/* Versionsauswahl und Datum mittig über dem Video: der Kunde sieht sofort,
-   welchen Stand er anschaut. */
-.review__stand {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.75rem;
-  margin-bottom: 0.75rem;
-  white-space: nowrap;
+.review-top__sep { flex: none; color: var(--text-light); opacity: 0.5; }
+.review-top__title {
+  flex: 0 1 auto; min-width: 0; margin: 0;
+  overflow: hidden; text-overflow: ellipsis;
+  font-family: var(--font-body); font-size: 15px; font-weight: 600; color: var(--text-white);
 }
-.review__version { width: auto; max-width: 100%; }
-.review__vlabel { color: var(--text-white); font-weight: 600; }
-.review__date { color: var(--text-light); font-size: 13px; font-variant-numeric: tabular-nums; }
+.review-top__vlabel {
+  flex: none; padding: 2px 8px; border-radius: 4px;
+  background: var(--bg-raised); color: var(--text-white); font-size: 12px; font-weight: 600;
+}
+.review-top__version { flex: none; width: auto; max-width: 190px; padding-top: 3px; padding-bottom: 3px; font-size: 13px; }
+.review-top__date { flex: none; color: var(--text-light); font-size: 12px; font-variant-numeric: tabular-nums; }
+@media (max-width: 1000px) { .review-top__date { display: none; } }
+
+.review-top__tools { display: flex; align-items: center; gap: 6px; flex: none; }
+.review-top__icon {
+  width: 32px; height: 32px; padding: 0;
+  display: grid; place-items: center;
+  background: transparent; border: 0; border-radius: 3px;
+  color: var(--text); cursor: pointer;
+  transition: background var(--transition), color var(--transition);
+}
+.review-top__icon:hover { background: var(--bg-raised); color: var(--text-white); }
+.review-top__icon.is-on { color: var(--accent); }
+.review-top__menuwrap { position: relative; }
+.review-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 30;
+  min-width: 200px; padding: 6px;
+  display: flex; flex-direction: column;
+  background: var(--bg-raised); border: 1px solid var(--border-strong); border-radius: 6px;
+}
+.review-menu a { padding: 7px 10px; border-radius: 3px; color: var(--text); text-decoration: none; font-size: 14px; }
+.review-menu a:hover { background: var(--border-strong); color: var(--text-white); }
+/* Das Download-Menü steht am rechten Rand und öffnet nach links. */
+.review-top__tools .dlmenu__list { right: 0; left: auto; }
 
 /* ---------- Kacheln der Projektseite ---------- */
 
@@ -125,63 +159,44 @@ code {
 a.tile:hover .tile__title { color: var(--accent); }
 .tile--wip { opacity: 0.7; }
 
-/* ---------- Zweispaltiges Player-Raster ---------- */
+/* ---------- Arbeitsfläche: Video links, Kommentare rechts ---------- */
 
-.review-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(340px, 30%, 460px);
-  gap: var(--gap);
-  align-items: start;
-}
-@media (max-width: 900px) {
-  /* minmax(0, …) statt schlicht 1fr: ein auto-Minimum sizt den Track auf den
-     min-content-Wert seines breitesten Kindes und schiebt damit die ganze
-     Seite über den Viewport hinaus, sobald ein Kommentar ein langes Wort
-     oder eine lange URL enthält. */
-  .review-grid { grid-template-columns: minmax(0, 1fr); }
-}
-@media (min-width: 901px) {
-  .review-grid__main { position: sticky; top: 1rem; }
-  .comments {
-    max-height: calc(100vh - 12rem);
-    overflow-y: auto;
-    padding-right: 2px;
-  }
-}
+.review-work { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 0; }
+.review.is-side-closed .review-work { grid-template-columns: minmax(0, 1fr); }
+.review.is-side-closed .review-side { display: none; }
+.review-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #000; }
+.stage { position: relative; flex: 1 1 auto; min-height: 0; }
+.stage .error { position: absolute; left: 0; right: 0; top: 50%; margin: 0; text-align: center; }
+.player-bar { flex: none; padding: 4px 14px 8px; background: #000; }
 
-/* Entwurf Hochkant (9:16, 4:5): app.js setzt .is-portrait und --ratio.
-   Desktop: Video links in voller Fensterhöhe, Kommentare bekommen den Rest.
-   Handy: untereinander wie bisher, das Video aber höchstens 65 % der
-   Fensterhöhe hoch und mittig. */
-.review.is-portrait .player {
-  padding-top: 0;
-  aspect-ratio: var(--ratio);
-  width: min(100%, calc(65vh * var(--ratio)));
-  margin: 0 auto;
+.review-side {
+  display: flex; flex-direction: column;
+  min-height: 0;
+  background: var(--bg);
+  border-left: 1px solid var(--border);
 }
-@media (min-width: 901px) {
-  .review.is-portrait .review-grid__main { width: max(320px, calc((100vh - 17rem) * var(--ratio))); }
-  .review.is-portrait .player { width: 100%; }
-  .review.is-portrait .review__stand { flex-wrap: wrap; white-space: normal; }
+.review-side .filter { flex: none; margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.review-side .filter #count { white-space: nowrap; }
+.review-side .filter .linkbtn { text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.review-side .comments { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px; gap: 6px; }
+.review-side .composer {
+  flex: none; margin: 0; padding: 10px 12px 12px;
+  background: var(--bg); border: 0; border-top: 1px solid var(--border); border-radius: 0;
 }
 
-/* Hochkant, Desktop: Kommentarfeld rechts oben, darunter die Liste. Die
-   Spalte ist so breit wie bei 16:9 (höchstens 460 px), Video und Kommentare
-   stehen zusammen mittig. */
-.review.is-portrait .review-grid__side .composer { margin: 0 0 1rem; }
-@media (min-width: 901px) {
-  .review.is-portrait .review-grid {
-    grid-template-columns: auto minmax(340px, 460px);
-    justify-content: center;
-  }
-  .review.is-portrait .review-grid__side {
-    position: sticky;
-    top: 1rem;
-    display: flex;
-    flex-direction: column;
-    max-height: calc(100vh - 2rem);
-  }
-  .review.is-portrait .comments { max-height: none; flex: 1 1 auto; min-height: 0; }
+/* Unter 760 px steht alles untereinander und die Seite scrollt. Das Feinwerk
+   für das Handy folgt in einem eigenen Schritt. */
+@media (max-width: 759px) {
+  body.review-page { height: auto; overflow: auto; }
+  body.review-page .app { height: auto; }
+  .review { display: block; height: auto; }
+  .review-top { position: sticky; top: 0; z-index: 20; height: 44px; }
+  .review-work { display: block; }
+  .stage { flex: none; width: 100%; max-height: 42dvh; aspect-ratio: var(--ratio, 16 / 9); }
+  .review.is-side-closed .review-side { display: flex; }
+  #side-toggle { display: none; }
+  .review-side { border-left: 0; }
+  .review-side .comments { overflow: visible; }
 }
 
 /* ---------- Player ---------- */
@@ -193,11 +208,15 @@ a.tile:hover .tile__title { color: var(--accent); }
   border-radius: 4px;
   overflow: hidden;
 }
+/* Auf der Review-Seite füllt der Player die ganze Bühne, das Bild sitzt
+   mit object-fit: contain darin. 16:9 und 9:16 brauchen kein eigenes Layout. */
+.stage .player { position: absolute; inset: 0; padding-top: 0; border-radius: 0; }
 .player video {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  object-fit: contain;
   background: #000;
 }
 
@@ -357,7 +376,7 @@ a.tile:hover .tile__title { color: var(--accent); }
 
 /* Markerleiste unter dem Player. Der Akzent gehört hierher: das ist die
    Stelle, an der die Anmerkungen im Bild sichtbar werden. */
-.markers { position: relative; height: 22px; margin: 0.75rem 2px 0; }
+.markers { position: relative; height: 22px; margin: 0 2px; }
 .markers__track {
   position: absolute;
   left: 0; right: 0; top: 9px;
@@ -380,10 +399,10 @@ a.tile:hover .tile__title { color: var(--accent); }
 .marker:hover, .marker:focus-visible { transform: scale(1.35); outline: none; }
 .marker.is-done { background: var(--text-light); }
 
-/* Sprechblase unter der Leiste. Sie liegt nie über dem Bild. */
+/* Sprechblase über der Leiste. Sie ragt kurz ins Bild. */
 .bubble {
   position: absolute;
-  top: 26px;
+  bottom: 28px;
   z-index: 5;
   width: max-content;
   max-width: min(22rem, 100%);
@@ -401,13 +420,13 @@ a.tile:hover .tile__title { color: var(--accent); }
 .bubble::before {
   content: "";
   position: absolute;
-  top: -5px;
+  bottom: -5px;
   left: var(--arrow-x, 50%);
   width: 8px; height: 8px;
   margin-left: -4px;
   background: var(--bg-raised);
-  border-left: 1px solid var(--border-strong);
-  border-top: 1px solid var(--border-strong);
+  border-right: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border-strong);
   transform: rotate(45deg);
 }
 .bubble__head { display: block; color: var(--text-light); font-size: 0.75rem; margin-bottom: 0.15rem; }
@@ -474,7 +493,6 @@ a.tile:hover .tile__title { color: var(--accent); }
   transition: opacity 0.3s ease;
 }
 .composer__sent.is-visible { opacity: 1; }
-.composer__dl { margin-left: auto; }
 
 
 /* Download-Menü bei „beides". */
@@ -653,7 +671,6 @@ a.tile:hover .tile__title { color: var(--accent); }
   .table .hide-sm { display: none; }
   /* Sobald die Knöpfe untereinander stehen, sieht der rechtsbündige
      Download-Knopf aus wie ein Versehen. */
-  .composer__dl { margin-left: 0; }
   .dlmenu__list { right: auto; left: 0; }
 }
 

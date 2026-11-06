@@ -275,6 +275,7 @@ function render_player(string $vslug, ?string $projectSlug): never {
     $isCurrent = (int)$version['id'] === (int)$current['id'];
     render_page(__DIR__ . '/views/review.php', [
         'pageTitle' => $video['title'],
+        'bareLayout' => true,
         'slug'      => $vslug,
         'videoTitle' => $video['title'],
         'version'   => $version,

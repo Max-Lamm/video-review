@@ -62,5 +62,5 @@ REVIEW_CONFIG="$TMP/config.php" PHP_CLI_SERVER_WORKERS=6 \
   php -S "$APP" -t . index.php > "$TMP/app.log" 2>&1 &
 sleep 1
 
-NODE_PATH="${NODE_PATH:-$(npm root -g)}" node tests/e2e.js "http://$APP" "http://$FAKE" "$HLS" "$HLSV" \
+E2E_DB="$TMP/data/review.sqlite" NODE_PATH="${NODE_PATH:-$(npm root -g)}" node tests/e2e.js "http://$APP" "http://$FAKE" "$HLS" "$HLSV" \
   || { echo "--- app.log"; grep -v -E 'Accepted|Closing|poll event' "$TMP/app.log" | tail -30; exit 1; }

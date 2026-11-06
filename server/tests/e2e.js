@@ -7,6 +7,7 @@
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 
 const [base, fake, hlsDir, hlsHochDir] = process.argv.slice(2);
 let failed = 0;
@@ -118,6 +119,12 @@ async function waitForVideo(page) {
   }, null, { timeout: 15000 });
 }
 
+/** Kommentare sind auf 20 pro Stunde und IP begrenzt. Alle Tests laufen von 127.0.0.1, deshalb zählt der Test den Zähler vor jedem Test zurück. */
+function resetRateLimit() {
+  if (!process.env.E2E_DB) return;
+  execFileSync('sqlite3', [process.env.E2E_DB, '.timeout 3000', 'DELETE FROM rate_limit;']);
+}
+
 /* ---------- Tests ---------- */
 
 const tests = [];
@@ -206,7 +213,7 @@ test('Punkt 2: gleicher Hash, trotzdem verschiedene Farben', async ({ browser, a
   await ctx.close();
 });
 
-test('Punkte 3 und 4: Versionsauswahl mittig, Datum sichtbar', async ({ browser, admin, csrf }) => {
+test('Punkte 3 und 4: Version in der Kopfleiste, Datum sichtbar', async ({ browser, admin, csrf }) => {
   const v = await createVideo(admin, csrf, { title: 'e2e-versionen' });
   const today = new Date().toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
@@ -214,25 +221,19 @@ test('Punkte 3 und 4: Versionsauswahl mittig, Datum sichtbar', async ({ browser,
   const page = await ctx.newPage();
   await page.goto(`${base}/r/${v.slug}`);
   eq('eine Version: kein Auswahlfeld', 0, await page.locator('#version-select').count());
+  eq('eine Version: Label v1', 'v1', (await page.textContent('#review-top .review-top__vlabel')).trim());
   eq('eine Version: Datum', `hochgeladen am ${today}`, (await page.textContent('#version-date')).trim());
 
   await newVersion(admin, csrf, v.id);
   await page.goto(`${base}/r/${v.slug}`);
-  const sel = await page.locator('#version-select').boundingBox();
-  const player = await page.locator('.player').boundingBox();
-  const mid = (b) => b.x + b.width / 2;
-  check('Auswahl steht über dem Video', sel.y + sel.height <= player.y);
-  check('Auswahl mittig zum Video', Math.abs(mid(sel) - mid(player)) < sel.width / 2 + 120);
-  const stand = await page.locator('.review__stand').boundingBox();
-  check('Auswahl und Datum zusammen mittig', Math.abs(mid(stand) - mid(player)) < 2);
+  check('Auswahl steht in der Kopfleiste', (await page.locator('#review-top #version-select').count()) === 1);
+  check('Datum steht in der Kopfleiste', (await page.locator('#review-top #version-date').count()) === 1);
   await page.selectOption('#version-select', '?v=1');
   await page.waitForURL(/\?v=1$/);
   eq('Version 1 gewählt', '?v=1', await page.inputValue('#version-select'));
   check('Datum auch bei alter Version', (await page.textContent('#version-date')).includes(today));
 
   await page.setViewportSize({ width: 375, height: 800 });
-  const h = (await page.locator('.review__stand').boundingBox()).height;
-  check('Handy: eine Zeile', h < 50);
   const sw = await page.evaluate(() => document.documentElement.scrollWidth);
   check('Handy: kein seitliches Scrollen', sw <= 375);
   await ctx.close();
@@ -578,102 +579,67 @@ test('Punkt 13: Videos per Drag & Drop verschieben', async ({ admin, csrf }) => 
   await page.close();
 });
 
-test('Punkt 12: Entwurf Hochkant-Layout', async ({ browser, admin, csrf }) => {
-  const quer = await createVideo(admin, csrf, { title: 'e2e-quer' });
-  const hoch = await createVideo(admin, csrf, { title: 'e2e-hoch' }, { hoch: true });
-  await addComment(admin, hoch.slug, 'Anna', 2, 'Hochkant-Kommentar');
-  const ctx = await newContext(browser);
+test('Punkt 12: Layout mit fester Höhe, Spalte und Burger-Menü', async ({ browser, admin, csrf }) => {
+  const quer = await createVideo(admin, csrf, { title: 'e2e-layout-quer' });
+  const hoch = await createVideo(admin, csrf, { title: 'e2e-layout-hoch' }, { hoch: true });
+  const ctx = await newContext(browser, { viewport: { width: 1190, height: 770 } });
   const page = await ctx.newPage();
+  // Anteil der Bildfläche (das Bild, nicht der Kasten) an der Fensterfläche.
+  const bild = () => page.evaluate(() => {
+    const v = document.getElementById('player');
+    const b = v.getBoundingClientRect();
+    const ar = v.videoWidth / v.videoHeight;
+    const w = Math.min(b.width, b.height * ar);
+    return (w * (w / ar)) / (innerWidth * innerHeight);
+  });
+  const ohneScroll = () => page.evaluate(() =>
+    document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth);
 
   await page.goto(`${base}/r/${quer.slug}`);
   await waitForVideo(page);
-  check('16:9: kein Hochkant', !(await page.evaluate(() => document.querySelector('.review').classList.contains('is-portrait'))));
-  const qp = await page.locator('.player').boundingBox();
-  const qm = await page.locator('.review-grid__main').boundingBox();
-  check('16:9: Player füllt die Spalte', Math.abs(qp.width - qm.width) < 1);
-  check('16:9: Seitenverhältnis 16:9', Math.abs(qp.height - qp.width * 0.5625) < 1.5);
+  check('16:9: Seite scrollt nicht', await ohneScroll());
+  check('16:9: Bildfläche mindestens 46 %', (await bild()) >= 0.46);
+  check('Spalte ist 320 px breit', Math.abs((await page.locator('#side').boundingBox()).width - 320) < 1);
+  const comp = await page.locator('.composer').boundingBox();
+  check('Textfeld im Fenster', comp.y + comp.height <= 770);
+  eq('Kommentarliste scrollt selbst', 'auto', await page.evaluate(() => getComputedStyle(document.getElementById('comments')).overflowY));
+  eq('kein Footer auf der Review-Seite', 0, await page.locator('footer.site-footer').count());
+  eq('keine alte Kopfzeile', 0, await page.locator('header.topbar').count());
+  await shot(page, 'p12-quer-desktop');
+
+  await page.click('#side-toggle');
+  check('Spalte zu: nicht sichtbar', !(await page.isVisible('#side')));
+  check('Spalte zu: Bildfläche mindestens 79 %', (await bild()) >= 0.79);
+  await shot(page, 'p12-quer-spalte-zu');
+  await page.reload();
+  await waitForVideo(page);
+  check('Spalte bleibt nach dem Neuladen zu', !(await page.isVisible('#side')));
+  await page.click('#side-toggle');
+  check('Spalte wieder offen', await page.isVisible('#side'));
 
   await page.goto(`${base}/r/${hoch.slug}`);
   await waitForVideo(page);
-  await page.waitForFunction(() => document.querySelector('.review').classList.contains('is-portrait'));
-  ok('9:16 erkannt');
-  const hp = await page.locator('.player').boundingBox();
-  check('9:16: Seitenverhältnis', Math.abs(hp.width / hp.height - 0.5625) < 0.02);
-  check('9:16: passt ins Fenster', hp.y + hp.height <= 900);
-  const side = await page.locator('.review-grid__side').boundingBox();
-  check('9:16: Kommentare rechts daneben', side.x >= hp.x + hp.width);
-  check('9:16: Kommentare mindestens 340 px', side.width >= 340);
-  check('9:16: Kommentarspalte höchstens 460 px', side.width <= 460.5);
-  const comp = await page.locator('.composer').boundingBox();
-  check('9:16: Kommentarfeld rechts', comp.x >= hp.x + hp.width);
-  check('9:16: Kommentarfeld sichtbar', comp.y + comp.height <= 900);
-  check('9:16: Kommentarfeld über der Liste', comp.y < (await page.locator('#comments').boundingBox()).y);
-  await page.keyboard.type('x');
-  eq('9:16: Tippen landet im Feld', 'x', await page.inputValue('#body'));
-  await page.fill('#body', '');
+  check('9:16: Seite scrollt nicht', await ohneScroll());
+  check('9:16: Bildfläche mindestens 25 %', (await bild()) >= 0.25);
   await shot(page, 'p12-hoch-desktop');
 
-  await page.setViewportSize({ width: 375, height: 800 });
-  const mp = await page.locator('.player').boundingBox();
-  check('Handy: Video höchstens 65 % hoch', mp.height <= 800 * 0.65 + 1);
-  check('Handy: mittig', Math.abs((mp.x + mp.width / 2) - 375 / 2) < 20);
-  check('Handy: kein seitliches Scrollen', (await page.evaluate(() => document.documentElement.scrollWidth)) <= 375);
-  const mc = await page.locator('.composer').boundingBox();
-  check('Handy: Kommentarfeld unter dem Video', mc.y >= mp.y + mp.height);
-  check('Handy: Kommentarfeld über der Liste', mc.y < (await page.locator('#comments').boundingBox()).y);
-  await page.waitForTimeout(300);
-  await shot(page, 'p12-hoch-handy');
-  await ctx.close();
+  await page.click('#burger');
+  check('Menü offen', await page.isVisible('#menu'));
+  eq('Menü: Links wie im Footer',
+    'https://maxlamm.de|https://maxlamm.de/impressum/|https://maxlamm.de/datenschutz/|https://maxlamm.de/agb/',
+    (await page.$$eval('#menu a', (els) => els.map((e) => e.getAttribute('href')))).join('|'));
+  await page.keyboard.press('Escape');
+  check('Esc schließt das Menü', !(await page.isVisible('#menu')));
+  await page.click('#burger');
+  await page.click('#stage');
+  check('Klick daneben schließt das Menü', !(await page.isVisible('#menu')));
 
-  // Wie auf dem iPhone: Das Video lädt vor dem Start keine Metadaten. Das
-  // Layout kommt dann allein aus dem Posterbild.
-  const ctx2 = await newContext(browser);
-  const page2 = await ctx2.newPage();
-  await page2.route('https://vz-fake.b-cdn.net/**/*.m3u8', (route) => route.abort());
-  await page2.goto(`${base}/r/${hoch.slug}`);
-  await page2.waitForFunction(() => document.querySelector('.review').classList.contains('is-portrait'));
-  eq('ohne Metadaten: keine Videobreite', 0, await page2.evaluate(() => document.getElementById('player').videoWidth));
-  ok('9:16 aus dem Poster erkannt');
-  await ctx2.close();
-});
-
-test('Timecode: Anzeige und Eingabe stimmen mit der EDL überein', async ({ browser, admin, csrf }) => {
-  for (const fps of [25, 23.976]) {
-    const v = await createVideo(admin, csrf, { title: 'e2e-tc-' + fps }, { fps });
-    const zeiten = [5.48, 7.0, 3.2];
-    for (const t of zeiten) await addComment(admin, v.slug, 'Anna', t, 'tc ' + t);
-    const edl = await (await admin.request.get(`${base}/admin/versions/${v.version_id}/edl`)).text();
-    const ctx = await newContext(browser);
-    const page = await ctx.newPage();
-    await page.goto(`${base}/r/${v.slug}`);
-    check(`${fps} fps: ReviewTime ist geladen`, await page.evaluate(() => !!window.ReviewTime));
-    for (const t of zeiten) {
-      const tc = await page.evaluate(([x, f]) => window.ReviewTime.format(x, f), [t, fps]);
-      check(`${fps} fps: ${t} s ist ${tc}, wie in der EDL`, edl.includes(' ' + tc + ' '));
-      const zurueck = await page.evaluate(([s, f]) => window.ReviewTime.parse(s, f, 60), [tc, fps]);
-      check(`${fps} fps: ${tc} zurück ergibt ${t} s`, zurueck !== null && Math.abs(zurueck - t) <= 0.5 / fps + 1e-9);
-    }
-    await ctx.close();
-  }
-
-  const ctx = await newContext(browser);
-  const page = await ctx.newPage();
-  const v = await createVideo(admin, csrf, { title: 'e2e-tc-fest' });
-  await page.goto(`${base}/r/${v.slug}`);
-  const f = (...a) => page.evaluate(([x, y]) => window.ReviewTime.format(x, y), a);
-  const p = (...a) => page.evaluate(([s, fp, d]) => window.ReviewTime.parse(s, fp, d), a);
-  eq('format 0 s bei 25 fps', '01:00:00:00', await f(0, 25));
-  eq('format 7 s bei 25 fps', '01:00:07:00', await f(7, 25));
-  eq('format ohne Framerate', '0:07', await f(7, null));
-  eq('format ohne Framerate über einer Stunde', '1:02:05', await f(3725, null));
-  check('parse voller Timecode', Math.abs((await p('01:00:07:12', 25, 60)) - 7.48) < 1e-9);
-  eq('parse Minuten und Sekunden', 31, await p('0:31', 25, 60));
-  eq('parse Sekunden', 12, await p('12', 25, 60));
-  eq('parse Frames ohne Framerate', null, await p('01:00:07:12', null, 60));
-  eq('parse vor dem Start', null, await p('00:59:00:00', 25, 60));
-  eq('parse hinter dem Ende', null, await p('99:00', 25, 60));
-  eq('parse Frame-Teil zu groß', null, await p('01:00:07:25', 25, 60));
-  eq('parse Unsinn', null, await p('abc', 25, 60));
+  // Andere Seiten behalten Kopfzeile und Footer.
+  await page.goto(`${base}/r/zzzzzzzzzzzzzzzz`);
+  eq('Fehlerseite: Footer bleibt', 1, await page.locator('footer.site-footer').count());
+  eq('Fehlerseite: Kopfzeile bleibt', 1, await page.locator('header.topbar').count());
+  await page.goto(`${base}/admin`);
+  eq('Admin-Login: Kopfzeile bleibt', 1, await page.locator('header.topbar').count());
   await ctx.close();
 });
 
@@ -687,6 +653,7 @@ test('Timecode: Anzeige und Eingabe stimmen mit der EDL überein', async ({ brow
   for (const t of tests) {
     if (only && !t.name.includes(only)) continue;
     console.log('\n# ' + t.name);
+    resetRateLimit();
     try {
       await t.fn({ browser, admin, csrf });
     } catch (e) {

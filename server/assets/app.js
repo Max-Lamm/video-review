@@ -13,6 +13,7 @@
   var BOOT = JSON.parse(document.getElementById("boot").textContent);
   var LS_NAME = "mgr_name";
   var LS_HIDE_DONE = "mgr_hide_done";
+  var LS_SIDE_CLOSED = "mgr_side_closed";
 
   var state = {
     comments: [],
@@ -272,14 +273,13 @@
     }).catch(showPlayerError);
   }
 
-  // Entwurf Hochkant (Phase 4): Ist das Video höher als breit (9:16, 4:5),
-  // bekommt die Seite ein eigenes Layout. 16:9 und quadratisch bleiben wie
-  // bisher. Das Verhältnis kommt aus dem Poster, sonst aus den Metadaten.
+  // Am Desktop füllt das Video die Bühne, ob 16:9 oder 9:16. Nur das
+  // Handy-Layout braucht das Seitenverhältnis, die Bühne bekommt daraus ihre Höhe.
   function applyAspect(v) {
     applyRatio(v.videoWidth, v.videoHeight);
   }
   // iOS lädt die Metadaten oft erst beim Start. Das Posterbild hat dasselbe
-  // Seitenverhältnis wie das Video, so steht das Layout schon vorher fest.
+  // Seitenverhältnis wie das Video, so steht die Höhe schon vorher fest.
   function applyPosterAspect(v) {
     if (!v.poster) return;
     var img = new Image();
@@ -291,22 +291,55 @@
   function applyRatio(w, h) {
     if (!w || !h) return;
     var page = document.querySelector(".review");
-    var portrait = w / h < 0.95;
-    page.classList.toggle("is-portrait", portrait);
-    if (portrait) page.style.setProperty("--ratio", String(w / h));
-    else page.style.removeProperty("--ratio");
-    placeComposer(portrait);
+    if (page) page.style.setProperty("--ratio", String(w / h));
   }
-  // Bei Hochkant steht das Video in voller Höhe links, unter ihm ist kein
-  // Platz. Das Kommentarfeld wandert deshalb rechts über die Liste. Auf dem
-  // Handy bleibt die Reihenfolge gleich, die Liste folgt ohnehin darunter.
-  function placeComposer(portrait) {
-    var composer = document.querySelector(".composer");
-    var side = document.querySelector(".review-grid__side");
-    var main = document.querySelector(".review-grid__main");
-    if (!composer || !side || !main) return;
-    if (portrait && composer.parentElement !== side) side.insertBefore(composer, side.firstChild);
-    if (!portrait && composer.parentElement !== main) main.appendChild(composer);
+
+  /* ---------- Spalte und Menü ---------- */
+
+  function isSideOpen() {
+    return !$("review").classList.contains("is-side-closed");
+  }
+
+  function applySide(open) {
+    var btn = $("side-toggle");
+    $("review").classList.toggle("is-side-closed", !open);
+    btn.classList.toggle("is-on", open);
+    btn.setAttribute("aria-pressed", open ? "true" : "false");
+    btn.setAttribute("aria-label", open ? "Kommentare ausblenden" : "Kommentare einblenden");
+  }
+
+  function setSide(open) {
+    applySide(open);
+    try { localStorage.setItem(LS_SIDE_CLOSED, open ? "0" : "1"); } catch (e) { /* ohne Speicher bleibt es beim Standard */ }
+  }
+
+  function initSide() {
+    var closed = false;
+    try { closed = localStorage.getItem(LS_SIDE_CLOSED) === "1"; } catch (e) { /* Standard: offen */ }
+    applySide(!closed);
+    $("side-toggle").addEventListener("click", function () { setSide(!isSideOpen()); });
+  }
+
+  function initMenu() {
+    var btn = $("burger");
+    var menu = $("menu");
+    function setOpen(open) {
+      menu.hidden = !open;
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+    }
+    btn.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      setOpen(menu.hidden);
+    });
+    document.addEventListener("click", function (ev) {
+      if (!menu.hidden && !ev.target.closest("#menu")) setOpen(false);
+    });
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape" && !menu.hidden) {
+        setOpen(false);
+        btn.focus();
+      }
+    });
   }
 
   // Springt zur Stelle, startet die Wiedergabe aber NICHT — wie in Frame.io.
@@ -682,6 +715,8 @@
 
   function init() {
     showName();
+    initSide();
+    initMenu();
 
     var toggleBtn = $("toggle-done");
     function updateToggle() {

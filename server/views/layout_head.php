@@ -1,6 +1,7 @@
 <?php
 /** @var string $pageTitle */
 /** @var bool $adminNav Navigation des Admins, nur auf /admin nach dem Login. */
+/** @var bool $bareLayout Review-Seite: weder Kopfzeile noch Footer, die Seite bringt ihre eigene Kopfleiste mit. */
 $title = isset($pageTitle) && $pageTitle !== '' ? $pageTitle : 'Video-Review';
 ?>
 <!doctype html>
@@ -16,10 +17,12 @@ $title = isset($pageTitle) && $pageTitle !== '' ? $pageTitle : 'Video-Review';
 <link rel="stylesheet" href="<?= e(asset_url('base.css')) ?>">
 <link rel="stylesheet" href="<?= e(asset_url('style.css')) ?>">
 </head>
-<?php // Kundenseiten tragen den Footer, nur Admin und Admin-Login nicht.
-$withFooter = empty($brandLink); ?>
-<body<?= !empty($withFooter) ? ' class="pub"' : '' ?>>
+<?php // Kundenseiten tragen den Footer, nur Admin, Admin-Login und die Review-Seite nicht.
+$bare = !empty($bareLayout);
+$withFooter = empty($brandLink) && !$bare; ?>
+<body<?= $bare ? ' class="review-page"' : (!empty($withFooter) ? ' class="pub"' : '') ?>>
 <div class="app">
+<?php if (!$bare): ?>
   <header class="topbar">
 <?php $brandOpen = !empty($brandLink) ? '<a class="brand" href="https://tools.maxlamm.de" aria-label="maxlamm Tools">' : '<span class="brand">';
       $brandClose = !empty($brandLink) ? '</a>' : '</span>'; ?>
@@ -37,3 +40,4 @@ $withFooter = empty($brandLink); ?>
     </nav>
 <?php endif; ?>
   </header>
+<?php endif; ?>
