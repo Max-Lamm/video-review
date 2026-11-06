@@ -1,22 +1,37 @@
 # Video-Review
 
-Video-Feedback mit Timecode-Kommentaren. Videos bei Bunny Stream, Seite und Kommentare auf dem Uberspace.
-Der Kunde bekommt einen Link zu einem Projekt oder zu einem einzelnen Video, sieht das Video und klickt „Kommentar an aktueller
-Stelle" — der Timecode wird übernommen. Kein Login für den Kunden, kein Abo.
+Video-Feedback mit Timecode-Kommentaren. Die Videos liegen bei Bunny Stream, Seite und Kommentare auf dem Uberspace.
+
+Der Kunde bekommt einen Link zu einem Projekt oder zu einem einzelnen Video. Er spielt das Video und tippt los. Das Video hält an, und der Kommentar bekommt die Stelle framegenau. Der Kunde braucht kein Konto und kein Abo.
 
 Läuft unter <https://review.maxlamm.de>.
+
+## Funktionen
+
+**Für Kunden**
+
+- Player zuerst: festes Fenster ohne Seitenscroll, ein Layout für 16:9 und 9:16.
+- Kommentare an der Stelle im Video, als Marker unter dem Regler und als Liste in einer Spalte, die sich ausblenden lässt.
+- Timecode als Anzeige und als Eingabe, Tastatursteuerung bis auf den einzelnen Frame.
+- Versionen (v1, v2, …) mit eigenen Kommentaren, Download nach Einstellung, optional Passwort.
+
+**Für den Admin**
+
+- Projekte, Videos und Versionen, Upload direkt zu Bunny, Papierkorb.
+- EDL-Export mit Markern für DaVinci Resolve.
+- Login mit Passwort und optional einem zweiten Faktor (TOTP).
 
 ## Herkunft
 
 Basiert auf dem kostenlosen *Video-Review-Kit* der Magnetic Medienproduktion
 GmbH & Co. KG (siehe `LIZENZ.txt`, Originaldateien in `ARCHIV-original/`).
-Anpassen für den eigenen Bedarf ist dort ausdrücklich erlaubt; Weiterverkauf,
+Anpassen für den eigenen Bedarf ist dort ausdrücklich erlaubt. Weiterverkauf,
 SaaS-Angebot für Dritte und Weitergabe der Dateien sind es nicht. **Das Repo
 bleibt privat.**
 
 Portiert wurde: Supabase (Datenbank, PostgREST, GoTrue-Login) → PHP 8.3 +
-SQLite auf eigenem Server. Die Frontend-Logik — Markerleiste, Sprung ohne
-Autoplay, Composer, Polling — stammt aus dem Original.
+SQLite auf eigenem Server. Die Grundlogik im Frontend (Marker, Sprung ohne
+Autoplay, Polling) stammt aus dem Original.
 
 Seit Oktober 2026 liegen die Videos wieder bei Bunny Stream, wie im Original
 vorgesehen. Anders als im Original spielt die Seite die HLS-Playlist im
@@ -46,14 +61,19 @@ server/
   api.php              öffentliche Endpunkte
   admin.php            Admin-Endpunkte
   bunny.php            Bunny-API, TUS-Signatur, CDN-Token
+  edl.php              EDL-Export, Timecode-Rechnung
+  totp.php             Zweiter Faktor
   cron.php             Papierkorb leeren (nur CLI)
   views/               Seiten (admin.php, project.php, review.php, unlock.php, …)
-  assets/              app.js, admin.js, admin-ui.js, admin-dialogs.js, admin-upload.js,
-                       login.js, unlock.js, processing.js, style.css, base.css, vendor/, Schriften, Logo
+  assets/              app.js, player.js, timecode.js, admin.js, admin-ui.js, admin-dialogs.js,
+                       admin-upload.js, login.js, unlock.js, processing.js, style.css, base.css,
+                       vendor/, Schriften, Logo
   .htaccess
   config.sample.php
   tests/               smoke.sh, unit.php, e2e.sh, e2e.js, fake_bunny.php, config.test.php, bunny_probe.php
+docs/                  Specs, Baupläne, Berichte
 deploy.sh
+totp-secret.php        Schlüssel für den zweiten Faktor erzeugen
 ```
 
 `server/config.php` existiert nur auf dem Server und lokal.
@@ -76,7 +96,8 @@ Links:
 - `/r/<video-slug>` ist der Einzel-Link eines Videos. Er verrät den Projekt-Slug nie.
 
 Eine neue Version legt sich auf den Stapel und ersetzt nichts. Der Kunde sieht
-standardmäßig die aktuelle Version und kann im Player zu älteren wechseln.
+standardmäßig die aktuelle Version und kann in der Kopfleiste zu älteren wechseln.
+Bei nur einer Version zeigt der Badge `v1` ohne Pfeil, bei mehreren öffnet er eine Auswahl.
 Download gibt es nur für die aktuelle Version. Kommentarzahlen zählen nur die
 aktuelle Version. Aufrufe zählen pro Version, die Projektseite zählt nicht.
 
@@ -98,6 +119,9 @@ mit `bunny_guid`), benennt er `projects` und `comments` in `legacy_projects` und
 
 Prüfen: `sqlite3 ~/review-data/review-bunny.sqlite '.tables'` zeigt `legacy_projects`,
 `legacy_comments`, `projects`, `videos`, `versions` und `comments`.
+
+Neue Spalten (zuletzt `comments.email`) legt der Server beim ersten Datenbankzugriff
+selbst an. Die Login-Seite löst das nicht aus. Sichere die Datenbank deshalb vor dem Deploy.
 
 ## Cronjob (einmalig)
 
@@ -135,9 +159,9 @@ chmod 600 config.php
 
 In `config.php` eintragen:
 
-- `ADMIN_PASSWORD_HASH` — `php -r 'echo password_hash("…", PASSWORD_DEFAULT), "\n";'`
-- `SERVER_SECRET` — `openssl rand -hex 32`
-- `DATA_DIR` / `DB_PATH` — **die ganze Zeile ersetzen**, nicht nur den Pfad einsetzen:
+- `ADMIN_PASSWORD_HASH`: `php -r 'echo password_hash("…", PASSWORD_DEFAULT), "\n";'`
+- `SERVER_SECRET`: `openssl rand -hex 32`
+- `DATA_DIR` / `DB_PATH`: **die ganze Zeile ersetzen**, nicht nur den Pfad einsetzen:
 
   ```php
   'DATA_DIR' => '/home/<user>/review-data',
@@ -145,16 +169,14 @@ In `config.php` eintragen:
   ```
 
   `config.sample.php` liefert hier standardmäßig `dirname(__DIR__) . '/review-data'`
-  aus — das ist der lokale Entwicklungswert und rechnet sich auf dem Server zu
-  `/var/www/virtual/<user>/html/review-data` aus: **innerhalb** von `html/`,
-  also im selben Fallback-Baum wie `html/review/` selbst. Diese Formel stehen
-  lassen und nur den Pfad dahinter ändern erzeugt genau diesen Fehler — schon
-  passiert, deshalb hier so ausführlich.
+  aus. Das ist der lokale Entwicklungswert. Auf dem Server ergibt er
+  `/var/www/virtual/<user>/html/review-data`, also einen Pfad **innerhalb** von
+  `html/`. Wer die Formel stehen lässt und nur den Pfad dahinter ändert, erzeugt
+  genau diesen Fehler. Das ist schon passiert, deshalb steht es hier so ausführlich.
 
 Die Datenbank gehört **außerhalb** des DocumentRoots. Apache liefert jede real
-existierende Datei darunter aus, bevor Rewrite-Regeln greifen; eine SQLite-Datei
-im DocumentRoot wäre öffentlich herunterladbar — samt Passwort-Hash. Zum
-Gegenprüfen nach dem Eintragen:
+existierende Datei darunter aus, bevor Rewrite-Regeln greifen. Eine SQLite-Datei
+im DocumentRoot wäre öffentlich herunterladbar. Zum Gegenprüfen nach dem Eintragen:
 
 ```sh
 php -r "var_dump((require 'config.php')['DB_PATH']);"
@@ -215,7 +237,9 @@ Der Chip unter dem Textfeld zeigt die laufende Position. Der erste Tastendruck
 hält das Video an und friert ihn ein. Das × macht daraus einen allgemeinen
 Kommentar ohne Zeitstempel. Enter sendet, Shift+Enter macht eine neue Zeile
 (am Handy sendet Enter immer). Nach dem Senden läuft das Video nur weiter, wenn
-es vor dem Tippen lief. Die Stelle wird auf einen vollen Frame gerundet.
+es vor dem Tippen lief. Die Stelle wird auf einen vollen Frame gerundet. Stellt der
+Browser einen Entwurf nach Neuladen wieder her, ist die alte Stelle unbekannt und der
+Chip zeigt „Allgemein“.
 
 Beim ersten Senden fragt ein Popup nach Name und E-Mail. Beides ist Pflicht,
 der Server prüft bei der E-Mail nur das Format. Beides liegt im Browser
@@ -240,8 +264,19 @@ Touch-Geräten zeigt der erste Tipp die Sprechblase, der zweite springt. Das
 Vollbild nimmt Video, Leiste und Marker mit. Nur dort liegt die Leiste über dem
 Bild und blendet sich bei Wiedergabe nach 2,5 s aus.
 
-Die Pfeiltasten links und rechts springen 1 s. Shift und Pfeiltaste springen
-1 Frame und halten das Video an. Ohne Framerate ist der Schritt 1/25 s.
+Tastatur:
+
+| Taste | Wirkung |
+|---|---|
+| Leertaste | Abspielen oder anhalten |
+| Pfeil links, rechts | 1 s zurück oder vor |
+| Shift + Pfeil links, rechts | 1 Frame zurück oder vor, das Video hält an. Ohne Framerate ist der Schritt 1/25 s. |
+| Buchstabe oder Ziffer | Kommentar anfangen, das Video hält an |
+| Enter im Textfeld | Kommentar senden |
+| Enter im Timecode-Feld | Zur Stelle springen |
+
+In Textfeldern und am Lautstärkeregler bleiben die Pfeiltasten beim Feld. Im
+Vollbild startet Tippen keinen Kommentar, weil das Textfeld dort nicht sichtbar ist.
 
 ## Bearbeiten und EDL-Export
 
@@ -286,7 +321,11 @@ Ohne App kein Login. Dann per SSH `TOTP_SECRET` in `config.php` leeren.
 
 `--exclude config.php` ist nicht optional. Das Skript kopiert den ganzen Ordner
 `server/` (ohne `tests/`), neue PHP-Dateien, Assets und Views gehen also mit.
-Beim ersten Deploy nach dem Umbau danach den Cronjob eintragen (siehe oben).
+Bei neuen Spalten vorher die Datenbank auf dem Server sichern:
+
+```sh
+cd ~/review-data && sqlite3 review-bunny.sqlite ".backup review-bunny.sqlite.vor-<thema>-<datum>"
+```
 
 ## Lokal entwickeln
 
@@ -336,8 +375,10 @@ Dazu im Netzwerk-Tab einer Kundenansicht nachsehen: Anfragen gehen nur an
 ## Grenzen
 
 - Ein Admin, ein Passwort. Keine Benutzerverwaltung.
-- Wer den Review-Link hat, darf kommentieren und abhaken. Das ist so gewollt —
-  Kunde und Betreiber haken gemeinsam ab.
+- Wer den Review-Link hat, darf kommentieren. Abhaken darf nur der eingeloggte Admin.
+- Die E-Mail muss `FILTER_VALIDATE_EMAIL` bestehen. Adressen mit Umlauten, auch in der
+  Domain (`max@müller.de`), lehnt der Server ab.
+- Das Popup verlinkt die Datenschutzerklärung von maxlamm.de. Sie muss die E-Mail-Abfrage nennen.
 - Endgültiges Löschen (Papierkorb leeren oder Cronjob) entfernt Kommentare und
   Videos bei Bunny. Scheitert das bei Bunny, bleibt der Eintrag im Papierkorb.
 - Ein Passwort schützt gegen weitergeleitete Links, nicht gegen einen Kunden,

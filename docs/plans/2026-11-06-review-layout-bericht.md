@@ -110,7 +110,6 @@ Nicht behoben:
 ## Bekannte kleine Mängel
 
 - `.comment.is-flash` nutzt einen 2 px Linksrand in Accent. Die Brand-Regel erlaubt höchstens 1 px. Das war schon vor diesem Umbau so.
-- Im README sagt „Grenzen“ noch, jeder mit Link dürfe abhaken. Seit Phase 4 darf es nur der Admin.
 - Das Popup hat keine Fokusfalle. Tab verlässt es.
 - Der Fokus auf das Timecode-Feld pausiert das Video auch dann, wenn er per Tab dorthin kommt.
 - Das × im Popup hat keinen eigenen Klick-Test. Esc ist getestet, die Erreichbarkeit auch.
