@@ -192,9 +192,12 @@ a.tile:hover .tile__title { color: var(--accent); }
   background: var(--bg); border: 0; border-top: 1px solid var(--border); border-radius: 0;
 }
 
-/* Handy (unter 760 px): dasselbe feste Fenster, aber untereinander. Oben
-   Kopfleiste, Video und Leiste, darunter die Kommentarliste, die allein
-   scrollt, und unten fest das Textfeld. */
+/* Handy (unter 760 px). Kopfleiste und Bedienzeile werden schlanker, die
+   Spalte lässt sich nicht mehr ausblenden. Im Hochformat steht alles
+   untereinander im selben festen Fenster: oben Kopfleiste, Video und Leiste,
+   darunter die Kommentarliste, die allein scrollt, unten fest das Textfeld.
+   Im Querformat bleibt es bei zwei Spalten, denn das Fenster ist dort zu
+   niedrig zum Stapeln (iPhone SE: 667 x 375). */
 .review-top__dl svg { display: none; }
 .review-menu__back { display: none; }
 @media (max-width: 759px) {
@@ -207,11 +210,17 @@ a.tile:hover .tile__title { color: var(--accent); }
   /* Drei Knöpfe links brauchen mehr Platz als einer rechts, deshalb keine gleich breiten Außenspalten. */
   .pc .pc__row { grid-template-columns: auto minmax(0, 1fr) auto; }
   .pc .pc__middle { display: flex; justify-content: center; min-width: 0; }
+  /* Ein gespeicherter Zustand „Spalte zu" gilt am Handy nicht. */
+  .review.is-side-closed .review-side { display: flex; }
+}
+@media (max-width: 759px) and (orientation: portrait) {
   .review-work { display: flex; flex-direction: column; }
   .review-main { flex: none; }
   .stage { flex: none; width: 100%; max-height: 42dvh; aspect-ratio: var(--ratio, 16 / 9); }
-  /* Die Spalte lässt sich am Handy nicht ausblenden, ein gespeicherter Zustand gilt dort nicht. */
-  .review-side, .review.is-side-closed .review-side { display: flex; flex: 1 1 auto; min-height: 0; border-left: 0; border-top: 1px solid var(--border); }
+  .review-side, .review.is-side-closed .review-side { flex: 1 1 auto; min-height: 0; border-left: 0; border-top: 1px solid var(--border); }
+}
+@media (max-width: 759px) and (orientation: landscape) {
+  .review.is-side-closed .review-work { grid-template-columns: minmax(0, 1fr) 320px; }
 }
 
 /* ---------- Player ---------- */

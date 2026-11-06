@@ -1037,6 +1037,31 @@ test('Punkt 17: Handy-Layout', async ({ browser, admin, csrf }) => {
   await ctx2.close();
 });
 
+test('Punkt 18: Handy quer, zwei Spalten und das Textfeld im Fenster', async ({ browser, admin, csrf }) => {
+  const v = await createVideo(admin, csrf, { title: 'e2e-quer-handy' });
+  await addComment(admin, v.slug, 'Anna', 2, 'bei zwei');
+  const ctx = await newContext(browser, { viewport: { width: 667, height: 375 }, hasTouch: true, isMobile: true });
+  await ctx.addInitScript(() => { localStorage.setItem('mgr_name', 'Quer'); localStorage.setItem('mgr_email', 'quer@example.com'); });
+  const page = await ctx.newPage();
+  await page.goto(`${base}/r/${v.slug}`);
+  await waitForVideo(page);
+  await page.waitForSelector('.comment');
+  const box = await page.locator('#body').boundingBox();
+  check(`Textfeld liegt im Fenster (${Math.round(box.y)} bis ${Math.round(box.y + box.height)} von 375 px)`, box.y >= 0 && box.y + box.height <= 375.5);
+  const stageQ = await page.locator('#stage').boundingBox();
+  const sideQ = await page.locator('#side').boundingBox();
+  check('Querformat: Spalte steht neben dem Video', sideQ.x >= stageQ.x + stageQ.width - 1);
+  check('Querformat: Seite scrollt nicht', await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight));
+  check('Kopfleiste bleibt oben', (await page.locator('#review-top').boundingBox()).y === 0);
+  await page.tap('#body');
+  await page.keyboard.type('quer');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelectorAll('.comment').length === 2);
+  ok('Kommentar im Querformat gesendet');
+  await shot(page, 'p18-handy-quer');
+  await ctx.close();
+});
+
 /* ---------- Start ---------- */
 
 (async () => {
