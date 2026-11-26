@@ -289,7 +289,7 @@ a.tile:hover .tile__title { color: var(--accent); }
 .pc__btn svg { width: 22px; height: 22px; }
 .pc__btn:focus-visible,
 .pc input[type="range"]:focus-visible,
-.pc__speeditem:focus-visible {
+.pc__menuitem:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
@@ -381,8 +381,9 @@ a.tile:hover .tile__title { color: var(--accent); }
 .pc input.pc__seek::-webkit-slider-thumb { width: 2px; height: 14px; margin-top: -5px; border-radius: 0; background: #fff; }
 .pc input.pc__seek::-moz-range-thumb { width: 2px; height: 14px; border-radius: 0; background: #fff; }
 
-.pc__speed { position: relative; flex: none; }
-.pc__speedbtn {
+.pc__menu { position: relative; flex: none; }
+.pc__menu[hidden] { display: none; }
+.pc__menubtn {
   width: auto;
   min-width: 44px;
   padding: 0 0.4rem;
@@ -390,7 +391,7 @@ a.tile:hover .tile__title { color: var(--accent); }
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
-.pc__speedlist {
+.pc__menulist {
   position: absolute;
   left: 0;
   bottom: 42px;
@@ -401,8 +402,10 @@ a.tile:hover .tile__title { color: var(--accent); }
   border: 1px solid var(--border-strong);
   border-radius: 8px;
 }
-.pc__speedlist[hidden] { display: none; }
-.pc__speeditem {
+.pc__menulist[hidden] { display: none; }
+/* Das Qualitätsmenü sitzt rechts und klappt deshalb nach links auf. */
+.pc__qualitylist { left: auto; right: 0; }
+.pc__menuitem {
   display: block;
   width: 100%;
   padding: 0.35rem 0.9rem;
@@ -413,10 +416,11 @@ a.tile:hover .tile__title { color: var(--accent); }
   font-size: 13px;
   font-variant-numeric: tabular-nums;
   text-align: right;
+  white-space: nowrap;
   cursor: pointer;
 }
-.pc__speeditem:hover { background: var(--bg-raised); color: var(--text-white); }
-.pc__speeditem[aria-checked="true"] { color: var(--accent); font-weight: 600; }
+.pc__menuitem:hover { background: var(--bg-raised); color: var(--text-white); }
+.pc__menuitem[aria-checked="true"] { color: var(--accent); font-weight: 600; }
 
 /* Handy: kein Lautstärke-Regler, der Ton läuft über die Hardware-Tasten. */
 @media (max-width: 759px) {
@@ -648,7 +652,7 @@ a.tile:hover .tile__title { color: var(--accent); }
   .review-top__icon { width: 44px; height: 44px; }
   .pc__row { height: 44px; }
   .pc__btn { width: 44px; height: 44px; }
-  .pc__speedlist { bottom: 44px; }
+  .pc__menulist { bottom: 44px; }
   .pc input.pc__tc { min-height: 44px; }
   /* Der Regler wird höher, damit der Finger ihn trifft. Ein Drittel mehr, ohne dass die Leiste zu hoch wird. */
   .pc input.pc__seek { height: 28px; }

@@ -13,6 +13,7 @@ Läuft unter <https://review.maxlamm.de>.
 - Player zuerst: festes Fenster ohne Seitenscroll, ein Layout für 16:9 und 9:16.
 - Kommentare an der Stelle im Video, als Marker unter dem Regler und als Liste in einer Spalte, die sich ausblenden lässt.
 - Timecode als Anzeige und als Eingabe, Tastatursteuerung bis auf den einzelnen Frame.
+- Auswahl der Videoqualität (Auto oder eine feste Stufe wie 1080p).
 - Versionen (v1, v2, …) mit eigenen Kommentaren, Download nach Einstellung, optional Passwort.
 
 **Für den Admin**
@@ -222,6 +223,25 @@ Bunny-URL weiter, die 10 Minuten gilt.
 
 Video-URLs im Player gelten 6 Stunden (`VIDEO_URL_TTL`). Läuft eine URL ab,
 während die Seite offen ist, holt der Player still eine neue.
+
+## Videoqualität
+
+Rechts in der Bedienzeile sitzt das Menü „Auto“ mit den Stufen aus der
+HLS-Playlist von Bunny. Hat ein Video nur eine Stufe, fehlt das Menü. Die
+Stufen heißen nach der kurzen Bildseite wie bei Bunny, Hochkant 1080 × 1920
+ist also 1080p. Bei „Auto“ zeigt der Eintrag die Stufe, die gerade läuft.
+
+Die Wahl gilt für den Browser (`mgr_quality`), nicht für ein Video. Hat ein
+Video die gewählte Stufe nicht, läuft es auf Auto. Die Wahl bleibt trotzdem
+gespeichert.
+
+Chrome und Firefox schalten über hls.js im laufenden Video um. Safari spielt
+HLS selbst und kennt keine Stufen. Dort liest die Seite die Master-Playlist
+und lädt bei einer festen Stufe deren Playlist (`1080p/video.m3u8`) direkt, an
+derselben Stelle. Die Stufe liegt unter demselben Verzeichnis-Token. Hat die
+Playlist eine eigene Tonspur (`#EXT-X-MEDIA`), bietet Safari keine Auswahl
+an, sonst liefe die Stufe ohne Ton. Im Vollbild am iPhone übernimmt Apples
+Player, dort gibt es kein Menü.
 
 ## Kommentieren
 

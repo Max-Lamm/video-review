@@ -15,12 +15,17 @@
   var LS_EMAIL = "mgr_email";
   var LS_HIDE_DONE = "mgr_hide_done";
   var LS_SIDE_CLOSED = "mgr_side_closed";
+  var LS_QUALITY = "mgr_quality";
 
   var state = {
     comments: [],
     videoEl: null,
     hls: null,
     nativeHls: false,
+    controls: null,              // Rückgabe von ReviewControls.build()
+    quality: loadQuality(),      // "auto" oder die Höhe der Stufe ("1080")
+    masterUrl: null,             // nur Safari: aktuelle Master-Playlist
+    variants: [],                // nur Safari: [{ h, uri }] aus der Master-Playlist
     refreshing: false,
     lastRefreshAt: 0,
     renewAt: 0,                  // nur Safari: Zeitpunkt der vorzeitigen Erneuerung
@@ -137,6 +142,98 @@
 
   /* ---------- Player ---------- */
 
+  function loadQuality() {
+    var q = null;
+    try { q = localStorage.getItem(LS_QUALITY); } catch (e) { /* Standard: Auto */ }
+    return q && /^\d{3,4}$/.test(q) ? q : "auto";
+  }
+
+  /* ---------- Qualität ----------
+     Die Wahl gilt für den Browser, nicht für ein Video. Hat ein Video die
+     gewählte Stufe nicht, läuft es auf Auto. Die Wahl bleibt trotzdem gespeichert.
+     hls.js schaltet die Stufe im laufenden Video um. Safari kennt keine Stufen,
+     dort lädt die Seite die Playlist der Stufe direkt, an derselben Stelle.
+     Stufen heißen nach der kurzen Bildseite wie bei Bunny (Hochkant 1080 × 1920
+     ist 1080p). */
+
+  function sortedHeights(list) {
+    var seen = {};
+    return list.map(function (x) { return x.h; })
+      .filter(function (h) { if (!h || seen[h]) return false; seen[h] = true; return true; })
+      .sort(function (a, b) { return b - a; });
+  }
+
+  function showQualities(heights) {
+    if (!state.controls) return;
+    var current = heights.indexOf(Number(state.quality)) >= 0 ? state.quality : "auto";
+    state.controls.setQualities(heights, current);
+  }
+
+  // Index der Stufe mit dieser Höhe in hls.levels, bei gleicher Höhe die mit
+  // der höchsten Bitrate. -1 heißt Auto.
+  function hlsLevelFor(q) {
+    var best = -1;
+    if (q === "auto" || !state.hls) return best;
+    state.hls.levels.forEach(function (l, i) {
+      if (Math.min(l.width, l.height) !== Number(q)) return;
+      if (best < 0 || l.bitrate > state.hls.levels[best].bitrate) best = i;
+    });
+    return best;
+  }
+
+  function applyHlsQuality() {
+    var heights = sortedHeights(state.hls.levels.map(function (l) { return { h: Math.min(l.width, l.height) }; }));
+    showQualities(heights);
+    var idx = hlsLevelFor(state.quality);
+    if (idx >= 0) state.hls.currentLevel = idx;
+  }
+
+  // Master-Playlist von Bunny: auf jede #EXT-X-STREAM-INF-Zeile folgt die URI
+  // der Stufe. Mit einer eigenen Tonspur (#EXT-X-MEDIA) hätte die Stufe allein
+  // keinen Ton. Dann gibt es in Safari keine Auswahl.
+  function parseMaster(text) {
+    if (/^#EXT-X-MEDIA:.*TYPE=AUDIO/m.test(text)) return [];
+    var out = [];
+    var lines = text.split(/\r?\n/);
+    for (var i = 0; i < lines.length; i++) {
+      var m = /^#EXT-X-STREAM-INF:.*RESOLUTION=(\d+)x(\d+)/.exec(lines[i]);
+      if (!m) continue;
+      var uri = (lines[i + 1] || "").trim();
+      if (uri && uri.charAt(0) !== "#") out.push({ h: Math.min(Number(m[1]), Number(m[2])), uri: uri });
+    }
+    return out;
+  }
+
+  function loadVariants() {
+    return fetch(state.masterUrl)
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then(function (text) {
+        state.variants = parseMaster(text);
+        showQualities(sortedHeights(state.variants));
+      })
+      .catch(function () { state.variants = []; });
+  }
+
+  // Safari: Playlist der gewählten Stufe, sonst die Master-Playlist (Auto).
+  // Die Stufen liegen relativ zur Master-Playlist unter demselben Verzeichnis-Token.
+  function nativeUrl() {
+    var q = Number(state.quality);
+    var v = null;
+    state.variants.forEach(function (x) { if (x.h === q) v = x; });
+    return v ? new URL(v.uri, state.masterUrl).href : state.masterUrl;
+  }
+
+  function pickQuality(q) {
+    state.quality = q;
+    try { localStorage.setItem(LS_QUALITY, q); } catch (e) { /* gilt dann nur bis zum Neuladen */ }
+    var v = state.videoEl;
+    if (state.hls) {
+      state.hls.currentLevel = hlsLevelFor(q);
+    } else if (state.nativeHls) {
+      attachSource(nativeUrl(), v.currentTime || 0, !v.paused);
+    }
+  }
+
   function loadHlsScript() {
     return new Promise(function (resolve, reject) {
       var s = document.createElement("script");
@@ -170,6 +267,7 @@
     if (state.hls) state.hls.destroy();
     var Hls = window.Hls;
     state.hls = new Hls();
+    state.hls.on(Hls.Events.MANIFEST_PARSED, applyHlsQuality);
     state.hls.on(Hls.Events.ERROR, function (ev, data) {
       var code = data.response && data.response.code;
       if (data.type === Hls.ErrorTypes.NETWORK_ERROR && code === 403) {
@@ -200,7 +298,8 @@
     var wasPlaying = !v.paused;
     api(reviewUrl("/video-url"))
       .then(function (d) {
-        attachSource(d.url, at, wasPlaying);
+        state.masterUrl = d.url;
+        attachSource(state.nativeHls ? nativeUrl() : d.url, at, wasPlaying);
         scheduleRenewal(d.ttl);
       })
       .catch(showPlayerError)
@@ -231,12 +330,13 @@
     if (!v) return;
     state.videoEl = v;
     if (window.ReviewControls) {
-      window.ReviewControls.build(v, {
+      state.controls = window.ReviewControls.build(v, {
         stage: $("stage"),
         bar: $("bar"),
         markers: $("markers"),
         fsTarget: document.querySelector(".review-main"),
-        fps: BOOT.fps
+        fps: BOOT.fps,
+        onQuality: pickQuality
       });
     }
     applyPosterAspect(v);
@@ -265,8 +365,16 @@
       });
       v.addEventListener("play", renewIfDue);
       v.addEventListener("seeking", renewIfDue);
-      attachSource(BOOT.videoUrl, null, false);
+      state.masterUrl = BOOT.videoUrl;
       scheduleRenewal(BOOT.videoTtl);
+      // Mit Auto startet das Video sofort, die Auswahl kommt danach. Mit einer
+      // festen Stufe braucht die Seite die Stufen vorher.
+      if (state.quality === "auto") {
+        attachSource(BOOT.videoUrl, null, false);
+        loadVariants();
+      } else {
+        loadVariants().then(function () { attachSource(nativeUrl(), null, false); });
+      }
       return;
     }
     loadHlsScript().then(function () {

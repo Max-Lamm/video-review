@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
-const [base, fake, hlsDir, hlsHochDir] = process.argv.slice(2);
+const [base, fake, hlsDir, hlsHochDir, hlsStufenDir] = process.argv.slice(2);
 let failed = 0;
 let passed = 0;
 const ok = (msg) => { passed++; console.log('ok   ' + msg); };
@@ -19,6 +19,8 @@ const eq = (msg, want, got) => (want === got ? ok(msg) : fail(`${msg} (erwartet 
 
 // Bunny-GUIDs, die den Hochkant-Clip bekommen.
 const hochGuids = new Set();
+// Bunny-GUIDs, die den Clip mit zwei Stufen (360p, 180p) bekommen.
+const stufenGuids = new Set();
 
 /* ---------- Testdaten über die API ---------- */
 
@@ -57,6 +59,7 @@ async function createVideo(ctx, csrf, fields, opts = {}) {
 
 async function readyVersion(ctx, csrf, versionId, guid, opts = {}) {
   if (opts.hoch) hochGuids.add(guid);
+  if (opts.stufen) stufenGuids.add(guid);
   await api(ctx, csrf, 'POST', `/admin/versions/${versionId}/uploaded`);
   await fakeStatus(guid, { status: 4, framerate: opts.fps === undefined ? 25 : opts.fps, length: opts.hoch ? 6 : 10,
     width: opts.hoch ? 360 : 640, height: opts.hoch ? 640 : 360 });
@@ -83,9 +86,12 @@ async function newContext(browser, opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...opts });
   await ctx.route('https://vz-fake.b-cdn.net/**', (route) => {
     const u = new URL(route.request().url());
-    const name = path.basename(u.pathname);
-    const dir = [...hochGuids].some((g) => u.pathname.includes(g)) ? hlsHochDir : hlsDir;
+    // Pfad hinter der GUID, z. B. "playlist.m3u8" oder "360p/seg000.ts".
+    const name = u.pathname.replace(/^.*?[0-9a-f-]{36}\//, '');
+    const has = (set) => [...set].some((g) => u.pathname.includes(g));
+    const dir = has(hochGuids) ? hlsHochDir : has(stufenGuids) ? hlsStufenDir : hlsDir;
     const file = path.join(dir, name);
+    if (path.relative(dir, file).startsWith('..')) return route.fulfill({ status: 404, body: '' });
     if (!fs.existsSync(file)) return route.fulfill({ status: 404, body: '' });
     const type = name.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl'
       : name.endsWith('.ts') ? 'video/mp2t'
@@ -1356,6 +1362,67 @@ test('Versions-Badge: gleiche Optik, Pfeil nur bei mehreren Versionen', async ({
   check(`Touch: Badge klein (${bt.height} px)`, bt.height < 30);
   check(`Touch: Ziel 44 px (${ft.height} px)`, ft.height >= 43.5);
   await ctx2.close();
+});
+
+test('Qualität: Auswahl der Stufen', async ({ browser, admin, csrf }) => {
+  // Ein Clip mit nur einer Stufe zeigt kein Menü.
+  const one = await createVideo(admin, csrf, { title: 'e2e-qualitaet-eins' });
+  const ctx = await newContext(browser);
+  let page = await ctx.newPage();
+  await page.goto(`${base}/r/${one.slug}`);
+  await waitForVideo(page);
+  check('eine Stufe: kein Menü', !(await page.isVisible('.pc__quality')));
+  await page.close();
+
+  const v = await createVideo(admin, csrf, { title: 'e2e-qualitaet' }, { stufen: true });
+  page = await ctx.newPage();
+  await page.goto(`${base}/r/${v.slug}`);
+  await waitForVideo(page);
+  await page.waitForSelector('.pc__quality', { state: 'visible' });
+  ok('zwei Stufen: Menü da');
+  eq('Knopf zeigt Auto', 'Auto', (await page.textContent('.pc__qualitybtn')).trim());
+  await page.click('.pc__qualitybtn');
+  check('Menü offen', await page.isVisible('.pc__qualitylist'));
+  await shot(page, 'qualitaet-menue');
+  eq('Einträge', 'auto,360,180',
+    (await page.$$eval('.pc__qualityitem', (els) => els.map((e) => e.getAttribute('data-quality')))).join(','));
+  check('Auto zeigt die laufende Stufe', /^Auto \(\d+p\)$/.test((await page.textContent('.pc__qualityitem[data-quality="auto"]')).trim()));
+  const box = await page.locator('.pc__qualitylist').boundingBox();
+  check('Menü bleibt im Fenster', box.x + box.width <= 1280);
+
+  // Stufe wählen: hls.js schaltet um, Position bleibt.
+  await page.evaluate(() => { document.getElementById('player').currentTime = 4; });
+  await page.waitForFunction(() => document.getElementById('player').readyState >= 2);
+  await page.click('.pc__qualityitem[data-quality="180"]');
+  await page.waitForFunction(() => document.getElementById('player').videoHeight === 180, null, { timeout: 10000 });
+  ok('180p läuft');
+  eq('Knopf zeigt 180p', '180p', (await page.textContent('.pc__qualitybtn')).trim());
+  check('Position bleibt', Math.abs((await page.evaluate(() => document.getElementById('player').currentTime)) - 4) < 0.5);
+  check('Video bleibt pausiert', await page.evaluate(() => document.getElementById('player').paused));
+  eq('Wahl gespeichert', '180', await page.evaluate(() => localStorage.getItem('mgr_quality')));
+
+  // Neu laden: die Wahl gilt weiter.
+  await page.reload();
+  await waitForVideo(page);
+  await page.waitForFunction(() => document.getElementById('player').videoHeight === 180, null, { timeout: 10000 });
+  ok('nach Neuladen 180p');
+  eq('Knopf nach Neuladen', '180p', (await page.textContent('.pc__qualitybtn')).trim());
+
+  // Zurück auf Auto, per Tastatur.
+  await page.click('.pc__qualitybtn');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  eq('Tastatur: Auto', 'Auto', (await page.textContent('.pc__qualitybtn')).trim());
+  eq('Auto gespeichert', 'auto', await page.evaluate(() => localStorage.getItem('mgr_quality')));
+  await page.waitForFunction(() => { const p = document.getElementById('player'); return p.readyState >= 2 && p.videoHeight > 0; }, null, { timeout: 10000 });
+  ok('Auto spielt weiter');
+
+  // Tempo-Menü und Qualitätsmenü schließen sich gegenseitig.
+  await page.click('.pc__speedbtn');
+  await page.click('.pc__qualitybtn');
+  check('Tempo zu, Qualität offen', !(await page.isVisible('.pc__speedlist')) && (await page.isVisible('.pc__qualitylist')));
+  await ctx.close();
 });
 
 /* ---------- Start ---------- */

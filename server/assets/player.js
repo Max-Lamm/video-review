@@ -17,7 +17,8 @@ window.ReviewControls = (function () {
 
   var T = {
     play: "Abspielen", pause: "Pause", mute: "Ton aus", unmute: "Ton an",
-    volume: "Lautstärke", seek: "Position", speed: "Tempo", timecode: "Timecode",
+    volume: "Lautstärke", seek: "Position", speed: "Tempo", quality: "Qualität",
+    auto: "Auto", timecode: "Timecode",
     tcHint: "Timecode eingeben, Enter springt",
     fs: "Vollbild", fsExit: "Vollbild beenden"
   };
@@ -63,13 +64,94 @@ window.ReviewControls = (function () {
   }
 
   /**
+   * Aufklappmenü für Tempo und Qualität. name bildet die Klassen
+   * (pc__<name>, pc__<name>btn, …) und das Attribut data-<name> an jedem Eintrag.
+   * Der Wert eines Eintrags ist immer ein String.
+   */
+  function menu(name, label, onPick) {
+    var attr = "data-" + name;
+    var wrap = el("div", "pc__menu pc__" + name);
+    var btn = button("pc__menubtn pc__" + name + "btn");
+    btn.setAttribute("aria-haspopup", "true");
+    btn.setAttribute("aria-expanded", "false");
+    btn.setAttribute("aria-label", label);
+    var list = el("div", "pc__menulist pc__" + name + "list");
+    list.setAttribute("role", "menu");
+    list.hidden = true;
+    wrap.append(btn, list);
+
+    function items() { return Array.prototype.slice.call(list.querySelectorAll("[" + attr + "]")); }
+    function setOpen(open) {
+      list.hidden = !open;
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open) {
+        var on = list.querySelector('[aria-checked="true"]') || list.firstChild;
+        if (on) on.focus();
+      }
+    }
+    btn.addEventListener("click", function () { setOpen(list.hidden); });
+    list.addEventListener("click", function (ev) {
+      var b = ev.target.closest("[" + attr + "]");
+      if (!b) return;
+      onPick(b.getAttribute(attr));
+      setOpen(false);
+      btn.focus();
+    });
+    list.addEventListener("keydown", function (ev) {
+      var all = items();
+      var i = all.indexOf(document.activeElement);
+      if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+        ev.preventDefault();
+        var n = ev.key === "ArrowDown" ? Math.min(all.length - 1, i + 1) : Math.max(0, i - 1);
+        all[n].focus();
+      } else if (ev.key === "Escape") {
+        ev.preventDefault();
+        setOpen(false);
+        btn.focus();
+      }
+    });
+    document.addEventListener("pointerdown", function (ev) {
+      if (!list.hidden && !wrap.contains(ev.target)) setOpen(false);
+    });
+
+    return {
+      wrap: wrap,
+      btn: btn,
+      isOpen: function () { return !list.hidden; },
+      // entries: [{ value, text }]
+      setItems: function (entries) {
+        list.textContent = "";
+        entries.forEach(function (x) {
+          var item = el("button", "pc__menuitem pc__" + name + "item");
+          item.type = "button";
+          item.setAttribute("role", "menuitemradio");
+          item.setAttribute(attr, x.value);
+          item.textContent = x.text;
+          list.appendChild(item);
+        });
+      },
+      setChecked: function (value) {
+        items().forEach(function (b) {
+          b.setAttribute("aria-checked", b.getAttribute(attr) === value ? "true" : "false");
+        });
+      },
+      setItemText: function (value, text) {
+        var b = list.querySelector("[" + attr + '="' + value + '"]');
+        if (b) b.textContent = text;
+      }
+    };
+  }
+
+  /**
    * Baut die Leiste in opts.bar.
    *   opts.stage    Videofläche, trägt den großen Play-Knopf
    *   opts.bar      Leiste unter dem Video
    *   opts.markers  Marker-Element von app.js, wandert zwischen Regler und Bedienzeile
    *   opts.fsTarget Element, das ins Vollbild geht (Video, Leiste und Marker zusammen)
    *   opts.fps      Framerate oder null
-   * Ergebnis: { togglePlay, setSpeed, seekTo }.
+   *   opts.onQuality Rückruf mit "auto" oder der Höhe ("1080"), wenn der Kunde
+   *                 eine Qualität wählt. Das Menü erscheint erst mit setQualities().
+   * Ergebnis: { togglePlay, setSpeed, seekTo, setQualities }.
    */
   function build(video, opts) {
     var stage = opts.stage;
@@ -104,24 +186,9 @@ window.ReviewControls = (function () {
     var playBtn = button("pc__play");
     left.appendChild(playBtn);
 
-    var speedWrap = el("div", "pc__speed");
-    var speedBtn = button("pc__speedbtn");
-    speedBtn.setAttribute("aria-haspopup", "true");
-    speedBtn.setAttribute("aria-expanded", "false");
-    speedBtn.setAttribute("aria-label", T.speed);
-    var speedList = el("div", "pc__speedlist");
-    speedList.setAttribute("role", "menu");
-    speedList.hidden = true;
-    SPEEDS.forEach(function (r) {
-      var item = el("button", "pc__speeditem");
-      item.type = "button";
-      item.setAttribute("role", "menuitemradio");
-      item.setAttribute("data-speed", String(r));
-      item.textContent = speedLabel(r);
-      speedList.appendChild(item);
-    });
-    speedWrap.append(speedBtn, speedList);
-    left.appendChild(speedWrap);
+    var speedMenu = menu("speed", T.speed, function (v) { setSpeed(Number(v)); });
+    speedMenu.setItems(SPEEDS.map(function (r) { return { value: String(r), text: speedLabel(r) }; }));
+    left.appendChild(speedMenu.wrap);
 
     var muteBtn = button("pc__mute");
     left.appendChild(muteBtn);
@@ -145,6 +212,15 @@ window.ReviewControls = (function () {
     tc.setAttribute("aria-label", T.timecode);
     tc.title = T.tcHint;
     middle.appendChild(tc);
+
+    // Qualität: unsichtbar, bis app.js die Stufen aus der Playlist meldet.
+    var quality = "auto";
+    var qualityMenu = menu("quality", T.quality, function (v) {
+      setQuality(v);
+      if (opts.onQuality) opts.onQuality(v);
+    });
+    qualityMenu.wrap.hidden = true;
+    right.appendChild(qualityMenu.wrap);
 
     var fsBtn = button("pc__fs");
     right.appendChild(fsBtn);
@@ -195,10 +271,16 @@ window.ReviewControls = (function () {
     }
     function syncSpeed() {
       var r = video.playbackRate;
-      speedBtn.textContent = speedLabel(r);
-      speedList.querySelectorAll("[data-speed]").forEach(function (b) {
-        b.setAttribute("aria-checked", Number(b.getAttribute("data-speed")) === r ? "true" : "false");
-      });
+      speedMenu.btn.textContent = speedLabel(r);
+      speedMenu.setChecked(String(r));
+    }
+    // Bei „Auto" zeigt der Eintrag die Stufe, die gerade läuft. Bei Hochkant
+    // ist die kurze Seite die Breite, Bunny benennt die Stufen nach ihr.
+    function syncQuality() {
+      var shortSide = Math.min(video.videoWidth || 0, video.videoHeight || 0);
+      qualityMenu.btn.textContent = quality === "auto" ? T.auto : quality + "p";
+      qualityMenu.setChecked(quality);
+      qualityMenu.setItemText("auto", shortSide ? T.auto + " (" + shortSide + "p)" : T.auto);
     }
     function syncFs() {
       var on = fsElement() === target;
@@ -260,13 +342,18 @@ window.ReviewControls = (function () {
       syncTime();
     }
 
-    function setSpeedOpen(open) {
-      speedList.hidden = !open;
-      speedBtn.setAttribute("aria-expanded", open ? "true" : "false");
-      if (open) {
-        var on = speedList.querySelector('[aria-checked="true"]') || speedList.firstChild;
-        on.focus();
-      }
+    function setQuality(v) {
+      quality = v;
+      syncQuality();
+    }
+    // heights: verfügbare Stufen absteigend ([1080, 720, 360]), current "auto"
+    // oder eine davon. Mit weniger als zwei Stufen bleibt das Menü weg.
+    function setQualities(heights, current) {
+      qualityMenu.wrap.hidden = heights.length < 2;
+      qualityMenu.setItems([{ value: "auto", text: T.auto }].concat(heights.map(function (h) {
+        return { value: String(h), text: h + "p" };
+      })));
+      setQuality(current);
     }
 
     playBtn.addEventListener("click", togglePlay);
@@ -274,30 +361,6 @@ window.ReviewControls = (function () {
     video.addEventListener("play", function () { big.hidden = true; }, { once: true });
     muteBtn.addEventListener("click", toggleMute);
     fsBtn.addEventListener("click", toggleFullscreen);
-    speedBtn.addEventListener("click", function () { setSpeedOpen(speedList.hidden); });
-    speedList.addEventListener("click", function (ev) {
-      var b = ev.target.closest("[data-speed]");
-      if (!b) return;
-      setSpeed(Number(b.getAttribute("data-speed")));
-      setSpeedOpen(false);
-      speedBtn.focus();
-    });
-    speedList.addEventListener("keydown", function (ev) {
-      var items = Array.prototype.slice.call(speedList.querySelectorAll("[data-speed]"));
-      var i = items.indexOf(document.activeElement);
-      if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
-        ev.preventDefault();
-        var n = ev.key === "ArrowDown" ? Math.min(items.length - 1, i + 1) : Math.max(0, i - 1);
-        items[n].focus();
-      } else if (ev.key === "Escape") {
-        ev.preventDefault();
-        setSpeedOpen(false);
-        speedBtn.focus();
-      }
-    });
-    document.addEventListener("pointerdown", function (ev) {
-      if (!speedList.hidden && !ev.target.closest(".pc__speed")) setSpeedOpen(false);
-    });
 
     seek.addEventListener("input", function () {
       scrubbing = true;
@@ -349,6 +412,7 @@ window.ReviewControls = (function () {
     ["timeupdate", "durationchange", "loadedmetadata", "seeked"].forEach(function (e) { video.addEventListener(e, syncTime); });
     video.addEventListener("volumechange", syncVolume);
     video.addEventListener("ratechange", syncSpeed);
+    video.addEventListener("resize", syncQuality);
     document.addEventListener("fullscreenchange", syncFs);
     document.addEventListener("webkitfullscreenchange", syncFs);
     // Ersatz für controlslist="nodownload": kein „Video speichern unter".
@@ -374,7 +438,7 @@ window.ReviewControls = (function () {
     function scheduleHide() {
       clearTimeout(hideTimer);
       hideTimer = setTimeout(function () {
-        if (fsElement() !== target || video.paused || video.ended || !speedList.hidden) return;
+        if (fsElement() !== target || video.paused || video.ended || speedMenu.isOpen() || qualityMenu.isOpen()) return;
         if ((lastPointer !== "touch" && root.matches(":hover")) || root.querySelector(":focus-visible")) { scheduleHide(); return; }
         setIdle(true);
       }, 2500);
@@ -409,7 +473,7 @@ window.ReviewControls = (function () {
     });
 
     syncPlay(); syncTime(); syncVolume(); syncSpeed(); syncFs();
-    return { togglePlay: togglePlay, setSpeed: setSpeed, seekTo: seekTo };
+    return { togglePlay: togglePlay, setSpeed: setSpeed, seekTo: seekTo, setQualities: setQualities };
   }
 
   return { build: build, SPEEDS: SPEEDS };
