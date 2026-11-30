@@ -486,6 +486,32 @@ test('Punkt 10: Ansicht aller Links', async ({ browser, admin, csrf }) => {
   await ctx.close();
 });
 
+test('Projektseite: Kopf und Ansicht', async ({ browser, admin, csrf }) => {
+  const p = await createProject(admin, csrf, { title: 'e2e-ansicht-proj' });
+  await createVideo(admin, csrf, { title: 'e2e-ansicht-a', project_id: p.id });
+  await createVideo(admin, csrf, { title: 'e2e-ansicht-b', project_id: p.id });
+  const ctx = await newContext(browser);
+  const cpage = await ctx.newPage();
+  await cpage.goto(`${base}/p/${p.slug}`);
+  const meta = await cpage.locator('.project__head .muted').boundingBox();
+  const grid = await cpage.locator('#tiles').boundingBox();
+  check('Unterzeile steht über den Kacheln', meta.y + meta.height <= grid.y);
+  check('Umschalter sichtbar', await cpage.locator('#layout').isVisible());
+  check('Standard: Kacheln', !(await cpage.locator('#tiles').evaluate((el) => el.classList.contains('is-list'))));
+  check('Kachel-Knopf aktiv', await cpage.locator('#layout [data-layout="grid"]').evaluate((el) => el.classList.contains('is-on')));
+  await cpage.click('#layout [data-layout="list"]');
+  check('Liste aktiv', await cpage.locator('#tiles').evaluate((el) => el.classList.contains('is-list')));
+  eq('Liste: nur Listen-Knopf aktiv', 'list', await cpage.locator('#layout .is-on').evaluate((el) => el.dataset.layout));
+  eq('Liste: ein Knopf aktiv', 1, await cpage.locator('#layout .is-on').count());
+  const t = await cpage.locator('#tiles li').first().locator('.tile__thumb').boundingBox();
+  check('Liste: Vorschaubild klein', t.width <= 140);
+  await cpage.reload();
+  check('Liste nach Neuladen', await cpage.locator('#tiles').evaluate((el) => el.classList.contains('is-list')));
+  await cpage.click('#layout [data-layout="grid"]');
+  check('zurück auf Kacheln', !(await cpage.locator('#tiles').evaluate((el) => el.classList.contains('is-list'))));
+  await ctx.close();
+});
+
 test('Punkt 11: Aufrufe auf der Kachel', async ({ browser, admin, csrf }) => {
   const p = await createProject(admin, csrf, { title: 'e2e-count-proj' });
   const seen = await createVideo(admin, csrf, { title: 'e2e-count-gesehen', project_id: p.id });

@@ -140,6 +140,15 @@ select.review-top__vselect {
 
 /* ---------- Kacheln der Projektseite ---------- */
 
+/* Eigener Kopf. Die Klasse .review gehört dem Player und setzt ein festes Raster. */
+.project__head {
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem;
+  margin: 0 0 1.5rem;
+}
+.project__head .page-title { margin-bottom: 0.3rem; }
+.project__head .muted { margin: 0; }
+.project__head .layout { flex: none; }
+
 .tiles {
   list-style: none;
   margin: 0;
@@ -174,6 +183,16 @@ select.review-top__vselect {
 .tile__meta { display: block; margin-top: 0.15rem; color: var(--text-light); font-size: 14px; }
 a.tile:hover .tile__title { color: var(--accent); }
 .tile--wip { opacity: 0.7; }
+.tile__text { display: block; min-width: 0; }
+
+/* Listenansicht: kleines Vorschaubild links, Titel und Kommentare rechts. */
+.tiles.is-list { grid-template-columns: 1fr; gap: 0; }
+.tiles.is-list > li { border-bottom: 1px solid var(--border); }
+.tiles.is-list > li:first-child { border-top: 1px solid var(--border); }
+.tiles.is-list .tile { display: flex; align-items: center; gap: 1rem; padding: 0.6rem 0; }
+.tiles.is-list .tile__thumb { flex: none; width: 128px; }
+.tiles.is-list .tile__wip { font-size: 10px; }
+.tiles.is-list .tile__title { margin-top: 0; }
 
 /* ---------- Arbeitsfläche: Video links, Kommentare rechts ---------- */
 

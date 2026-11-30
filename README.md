@@ -92,7 +92,7 @@ Ein Name pro Sache, in Oberfläche, Code und Datenbank:
 
 Links:
 
-- `/p/<slug>` ist die Kundenseite eines Projekts mit allen Videos.
+- `/p/<slug>` ist die Kundenseite eines Projekts mit allen Videos. Der Kunde schaltet zwischen Kacheln (Standard) und Liste um, der Browser merkt sich die Wahl.
 - `/p/<projekt-slug>/<video-slug>` öffnet ein Video aus dem Projekt, mit Rückweg zur Projektseite.
 - `/r/<video-slug>` ist der Einzel-Link eines Videos. Er verrät den Projekt-Slug nie.
 
