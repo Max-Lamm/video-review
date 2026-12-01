@@ -1455,6 +1455,17 @@ test('Qualität: Auswahl der Stufen', async ({ browser, admin, csrf }) => {
 
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome' });
+  // Jede Seite meldet CSP-Verstöße in die Konsole ("Refused to …").
+  // Ein Verstoß macht den Lauf rot, auch wenn der Test selbst durchläuft.
+  const cspViolations = [];
+  const origNewContext = browser.newContext.bind(browser);
+  browser.newContext = async (...args) => {
+    const c = await origNewContext(...args);
+    c.on('page', (p) => p.on('console', (m) => {
+      if (/Content Security Policy/i.test(m.text())) cspViolations.push(p.url() + ': ' + m.text());
+    }));
+    return c;
+  };
   const admin = await browser.newContext();
   const csrf = await login(admin);
   const only = process.env.E2E_ONLY || '';
@@ -1469,6 +1480,9 @@ test('Qualität: Auswahl der Stufen', async ({ browser, admin, csrf }) => {
     }
   }
   await browser.close();
+  console.log('\n# CSP');
+  if (cspViolations.length) [...new Set(cspViolations)].forEach((v) => fail('CSP-Verstoß: ' + v));
+  else ok('keine CSP-Verstöße');
   console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
   process.exit(failed ? 1 : 0);
 })();

@@ -31,9 +31,9 @@ if (php_sapi_name() === 'cli-server' && $path !== '/index.php') {
     }
 }
 
-// Erst nur melden, nicht blockieren: die HLS-Wiedergabe lässt sich nur gegen die
-// echte Library prüfen. Nach der Prüfung auf false setzen.
-const CSP_REPORT_ONLY = true;
+// Scharf seit 2026-12-01. Zum Testen neuer Quellen auf true setzen: Dann meldet
+// der Browser Verstöße nur in der Konsole und blockiert nichts.
+const CSP_REPORT_ONLY = false;
 header((CSP_REPORT_ONLY ? 'Content-Security-Policy-Report-Only: ' : 'Content-Security-Policy: ') . csp_header());
 
 /* ---------- Öffentliche API ---------- */

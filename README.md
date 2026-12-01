@@ -29,10 +29,10 @@ Läuft unter <https://review.maxlamm.de>.
 PHP 8.3, SQLite, Bunny Stream, kein Build-Step. Die Seite spielt die
 HLS-Playlist von Bunny im eigenen `<video>` ab (hls.js), nicht im Bunny-iframe.
 Alle Video-URLs sind signiert und laufen ab. Die Kundenansicht kontaktiert nur
-Bunny, sonst keinen Drittserver. Die Content-Security-Policy kommt aus
-`csp_header()` in `server/db.php`. Sie läuft im Moment nur als Report-Only
-(`CSP_REPORT_ONLY = true` in `server/index.php`): Der Browser meldet Verstöße,
-blockiert aber nichts.
+Bunny, sonst keinen Drittserver. Eine scharfe Content-Security-Policy kommt aus
+`csp_header()` in `server/db.php`. Zum Testen neuer Quellen `CSP_REPORT_ONLY` in
+`server/index.php` auf `true` setzen: Dann meldet der Browser Verstöße nur in der
+Konsole. Der Browser-Test schlägt bei jedem CSP-Verstoß fehl.
 
 Zwei JavaScript-Bibliotheken liegen als feste Dateien in `server/assets/vendor/`:
 
