@@ -137,8 +137,9 @@ löscht die Videos dabei auch bei Bunny. Scheitert Bunny bei einer Version, blei
 sie liegen und die nächste Nacht versucht es erneut. Per Browser ist `cron.php`
 nicht aufrufbar.
 
-Der Cronjob schreibt nur dann etwas, wenn Einträge im Papierkorb in den nächsten
-3 Tagen endgültig gelöscht werden (`TRASH_WARN_DAYS` in `cron.php`). Cron schickt
+Der Cronjob schreibt nur dann etwas, wenn Einträge im Papierkorb in 3 Tagen
+endgültig gelöscht werden (`TRASH_WARN_DAYS` in `cron.php`). Jeder Eintrag steht
+in genau einer Mail. Cron schickt
 jede Ausgabe per Mail, wenn im Crontab `MAILTO=…` steht. Ohne Ausgabe kommt keine Mail.
 
 ## Server-Setup (einmalig)
