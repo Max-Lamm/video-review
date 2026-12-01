@@ -5,6 +5,10 @@ declare(strict_types=1);
  * alles, was länger als TRASH_DAYS im Papierkorb liegt, endgültig löschen,
  * samt den Videos bei Bunny. Scheitert Bunny bei einer Version, bleibt sie
  * liegen und die nächste Nacht versucht es wieder.
+ *
+ * Ausgabe nur, wenn etwas im Papierkorb in den nächsten TRASH_WARN_DAYS Tagen
+ * endgültig gelöscht wird. Cron schickt jede Ausgabe per MAILTO, ohne Ausgabe
+ * kommt keine Mail.
  */
 if (PHP_SAPI !== 'cli') {
     http_response_code(404);
@@ -14,5 +18,19 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/bunny.php';
 require_once __DIR__ . '/model.php';
 
-$purged = trash_purge(null, (int)config()['TRASH_DAYS']);
-echo now_iso(), " Papierkorb: $purged\n";
+trash_purge(null, (int)config()['TRASH_DAYS']);
+
+const TRASH_WARN_DAYS = 3;
+$limit = time() + TRASH_WARN_DAYS * 86400;
+$soon  = array_filter(trash_list(), fn(array $r) => strtotime($r['purge_at']) <= $limit);
+if ($soon) {
+    $types = ['project' => 'Projekt', 'video' => 'Video', 'version' => 'Version'];
+    echo 'Review: ', count($soon) === 1 ? '1 Eintrag im Papierkorb wird' : count($soon) . ' Einträge im Papierkorb werden',
+        ' in den nächsten ', TRASH_WARN_DAYS, " Tagen endgültig gelöscht.\n\n";
+    foreach (array_reverse($soon) as $r) {
+        $title  = $r['type'] === 'version' ? $r['title'] : $types[$r['type']] . ' „' . $r['title'] . '“';
+        $parent = $r['parent_title'] === null ? '' : ' (aus „' . $r['parent_title'] . '“)';
+        echo '- ', $title, $parent, ', wird am ', date('d.m.Y', strtotime($r['purge_at'])), " gelöscht\n";
+    }
+    echo "\nWiederherstellen: https://review.maxlamm.de/admin#/papierkorb\n";
+}

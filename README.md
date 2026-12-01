@@ -103,7 +103,7 @@ Download gibt es nur für die aktuelle Version. Kommentarzahlen zählen nur die
 aktuelle Version. Aufrufe zählen pro Version, die Projektseite zählt nicht.
 
 Gelöschtes wandert in den Papierkorb und liefert Kunden sofort 404. Wiederherstellen
-geht im Admin. Nach `TRASH_DAYS` (Standard 30) räumt der Cronjob es endgültig weg,
+geht im Admin. Nach `TRASH_DAYS` (Standard 14) räumt der Cronjob es endgültig weg,
 auch bei Bunny.
 
 ## Erster Start nach dem Umbau
@@ -132,10 +132,14 @@ selbst an. Die Login-Seite löst das nicht aus. Sichere die Datenbank deshalb vo
 23 4 * * * php /var/www/virtual/<user>/html/review/cron.php
 ```
 
-Leert den Papierkorb nach `TRASH_DAYS` Tagen (in `config.php`, Standard 30) und
+Leert den Papierkorb nach `TRASH_DAYS` Tagen (in `config.php`, Standard 14) und
 löscht die Videos dabei auch bei Bunny. Scheitert Bunny bei einer Version, bleibt
 sie liegen und die nächste Nacht versucht es erneut. Per Browser ist `cron.php`
 nicht aufrufbar.
+
+Der Cronjob schreibt nur dann etwas, wenn Einträge im Papierkorb in den nächsten
+3 Tagen endgültig gelöscht werden (`TRASH_WARN_DAYS` in `cron.php`). Cron schickt
+jede Ausgabe per Mail, wenn im Crontab `MAILTO=…` steht. Ohne Ausgabe kommt keine Mail.
 
 ## Server-Setup (einmalig)
 

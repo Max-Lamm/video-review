@@ -395,7 +395,7 @@ check('Liste: Felder', ['project', 'Papierkorb-Projekt', null], (function () use
     $i = array_values(array_filter(trash_list(), fn($i) => $i['type'] === 'project' && $i['id'] === $tpid))[0];
     return [$i['type'], $i['title'], $i['parent_title']];
 })());
-check('Liste: purge_at nach TRASH_DAYS', gmdate('Y-m-d\TH:i:s\Z', strtotime($tsOld) + 30 * 86400), (function () use ($mkVideo, $tsOld) {
+check('Liste: purge_at nach TRASH_DAYS', gmdate('Y-m-d\TH:i:s\Z', strtotime($tsOld) + 14 * 86400), (function () use ($mkVideo, $tsOld) {
     $solo = $mkVideo('trashvid009', 'Solo', null, $tsOld);
     return array_values(array_filter(trash_list(), fn($i) => $i['type'] === 'video' && $i['id'] === $solo))[0]['purge_at'];
 })());
