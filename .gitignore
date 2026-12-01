@@ -11,3 +11,6 @@ review-data/
 
 # Mockups aus dem Brainstorming
 .superpowers/
+
+# Server-Zugang für deploy.sh
+deploy.env

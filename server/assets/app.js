@@ -1,8 +1,7 @@
 /* ============================================================
    Kundenansicht.
 
-   Portiert aus dem Original-Kit (Base64-Block in
-   ARCHIV-original/einbett-code.html). Das Video kommt als HLS-Playlist von
+   Das Video kommt als HLS-Playlist von
    Bunny Stream. Safari spielt HLS selbst, alle anderen Browser über
    hls.js (assets/vendor). Die Playlist-URL ist signiert und läuft ab.
    Meldet Bunny einen 403, holt die Seite still eine neue URL.

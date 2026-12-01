@@ -7,10 +7,12 @@
 #
 set -euo pipefail
 
-HOST="${REVIEW_HOST:-<user>@<host>.uberspace.de}"
-TARGET="${REVIEW_TARGET:-/var/www/virtual/<user>/html/review/}"
-
 cd "$(dirname "$0")"
+
+# Zugang zum Server steht in deploy.env (gitignoriert). Vorlage: deploy.env.sample.
+[[ -f deploy.env ]] && source deploy.env
+HOST="${REVIEW_HOST:?REVIEW_HOST fehlt, siehe deploy.env.sample}"
+TARGET="${REVIEW_TARGET:?REVIEW_TARGET fehlt, siehe deploy.env.sample}"
 
 DRY=""
 if [[ "${1:-}" == "--dry-run" ]]; then

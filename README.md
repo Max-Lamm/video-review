@@ -15,35 +15,26 @@ Läuft unter <https://review.maxlamm.de>.
 - Timecode als Anzeige und als Eingabe, Tastatursteuerung bis auf den einzelnen Frame.
 - Auswahl der Videoqualität (Auto oder eine feste Stufe wie 1080p).
 - Versionen (v1, v2, …) mit eigenen Kommentaren, Download nach Einstellung, optional Passwort.
+- Erledigte Kommentare ein- oder ausblenden.
 
 **Für den Admin**
 
 - Projekte, Videos und Versionen, Upload direkt zu Bunny, Papierkorb.
+- Kommentare als erledigt abhaken oder löschen.
 - EDL-Export mit Markern für DaVinci Resolve.
 - Login mit Passwort und optional einem zweiten Faktor (TOTP).
 
-## Herkunft
-
-Basiert auf dem kostenlosen *Video-Review-Kit* der Magnetic Medienproduktion
-GmbH & Co. KG (siehe `LIZENZ.txt`, Originaldateien in `ARCHIV-original/`).
-Anpassen für den eigenen Bedarf ist dort ausdrücklich erlaubt. Weiterverkauf,
-SaaS-Angebot für Dritte und Weitergabe der Dateien sind es nicht. **Das Repo
-bleibt privat.**
-
-Portiert wurde: Supabase (Datenbank, PostgREST, GoTrue-Login) → PHP 8.3 +
-SQLite auf eigenem Server. Die Grundlogik im Frontend (Marker, Sprung ohne
-Autoplay, Polling) stammt aus dem Original.
-
-Seit Oktober 2026 liegen die Videos wieder bei Bunny Stream, wie im Original
-vorgesehen. Anders als im Original spielt die Seite die HLS-Playlist im
-eigenen `<video>` ab (hls.js), nicht im Bunny-iframe. Alle Video-URLs sind
-signiert und laufen ab. Die Kundenansicht kontaktiert nur Bunny, sonst keinen
-Drittserver.
-
 ## Stack
 
-PHP 8.3, SQLite, Bunny Stream, kein Build-Step. Zwei JavaScript-Bibliotheken
-liegen als feste Dateien in `server/assets/vendor/`:
+PHP 8.3, SQLite, Bunny Stream, kein Build-Step. Die Seite spielt die
+HLS-Playlist von Bunny im eigenen `<video>` ab (hls.js), nicht im Bunny-iframe.
+Alle Video-URLs sind signiert und laufen ab. Die Kundenansicht kontaktiert nur
+Bunny, sonst keinen Drittserver. Die Content-Security-Policy kommt aus
+`csp_header()` in `server/db.php`. Sie läuft im Moment nur als Report-Only
+(`CSP_REPORT_ONLY = true` in `server/index.php`): Der Browser meldet Verstöße,
+blockiert aber nichts.
+
+Zwei JavaScript-Bibliotheken liegen als feste Dateien in `server/assets/vendor/`:
 
 - `hls.light.min.js` aus hls.js 1.7.3
 - `tus.min.js` aus tus-js-client 4.3.1
@@ -71,9 +62,11 @@ server/
                        vendor/, Schriften, Logo
   .htaccess
   config.sample.php
-  tests/               smoke.sh, unit.php, e2e.sh, e2e.js, fake_bunny.php, config.test.php, bunny_probe.php
+  tests/               smoke.sh, unit.php, e2e.sh, e2e.js, fake_bunny.php, config.test.php, bunny_probe.php, fixtures/
 docs/                  Specs, Baupläne, Berichte
-deploy.sh
+deploy.sh              Upload zum Server, Zugang aus deploy.env
+deploy.env.sample      Vorlage für deploy.env (gitignoriert)
+LICENSE                MIT
 totp-secret.php        Schlüssel für den zweiten Faktor erzeugen
 ```
 
@@ -282,7 +275,10 @@ Autoplay. Ein ungültiger Wert oder eine Position hinter dem Ende färbt den
 Rahmen rot und springt nicht. Die Rechnung steht in `assets/timecode.js` und
 spiegelt `edl.php`.
 
-Ein Klick auf eine Kommentarkarte springt zur Stelle, ohne Autoplay. Die Marker
+Ein Klick auf eine Kommentarkarte springt zur Stelle, ohne Autoplay. Der Knopf
+„Erledigte ausblenden“ über der Liste blendet abgehakte Kommentare aus, der Zustand
+bleibt im Browser (`mgr_hide_done`). Der eingeloggte Admin hakt Kommentare ab und
+löscht sie mit Rückfrage. Die Marker
 sitzen direkt unter dem Regler: ein Kreis mit der Initiale in der Farbe der
 Person. Beim Hover zeigt eine Sprechblase Timecode, Name und Textanfang. Auf
 Touch-Geräten zeigt der erste Tipp die Sprechblase, der zweite springt. Das
@@ -338,6 +334,12 @@ Code gilt nur einmal. Gleicher Code wie bei Transfer.
 Ohne App kein Login. Dann per SSH `TOTP_SECRET` in `config.php` leeren.
 
 ## Deploy
+
+Der Zugang zum Server steht in `deploy.env` (gitignoriert). Einmalig anlegen:
+
+```sh
+cp deploy.env.sample deploy.env   # REVIEW_HOST und REVIEW_TARGET eintragen
+```
 
 ```sh
 ./deploy.sh --dry-run    # zeigen, was passieren würde
@@ -411,3 +413,7 @@ Dazu im Netzwerk-Tab einer Kundenansicht nachsehen: Anfragen gehen nur an
 - Bremsen: 20 Kommentare pro Stunde und IP, 10 Login-**Fehlversuche** pro Stunde
   und IP, 10 Passwort-Fehlversuche pro Stunde und IP. Gespeichert wird nur ein gepfefferter Hash der IP, der nach einer
   Stunde verschwindet.
+
+## Lizenz
+
+MIT, siehe `LICENSE`.

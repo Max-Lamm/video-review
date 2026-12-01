@@ -168,8 +168,7 @@ function handle_add_comment(string $slug, array $body): never {
         }
     }
 
-    // Das Original hatte keine Bremse — auf fremder Infrastruktur war das
-    // Supabases Problem, hier ist es der eigene Server.
+    // Bremse gegen Spam: Wer den Link hat, darf kommentieren.
     if (rate_limit_exceeded('comment', 20)) {
         json_fail(429, 'Zu viele Kommentare in kurzer Zeit. Bitte in einer Stunde erneut versuchen.');
     }
