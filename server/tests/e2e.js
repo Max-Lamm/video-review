@@ -357,6 +357,21 @@ test('Punkt 7: Player im Homepage-Look mit Tempo', async ({ browser, admin, csrf
   const chipSek = await page.evaluate((c) => window.ReviewTime.parse(c, 25, 10), chip);
   check(`Spulen: Zeitchip nahe 01:00:06:00 (${chip})`, chipSek !== null && Math.abs(chipSek - 6) <= 2);
 
+  // Start-Timecode der Version (aus Resolve), ohne Angabe 01:00:00:00.
+  eq('Boot trägt den Start', '01:00:00:00', await page.evaluate(() => JSON.parse(document.getElementById('boot').textContent).startTc));
+  const tcStart = await page.evaluate(() => [
+    window.ReviewTime.format(10, 25, '00:59:50:00'),
+    window.ReviewTime.parse('01:00:00:00', 25, 20, '00:59:50:00'),
+    window.ReviewTime.parse('00:59:49:24', 25, 20, '00:59:50:00'),
+    window.ReviewTime.format(1, 23.976, '10:00:00:23'),
+    window.ReviewTime.format(0, 25, 'Unsinn'),
+  ]);
+  eq('Start 00:59:50:00: 10 s', '01:00:00:00', tcStart[0]);
+  eq('Start 00:59:50:00: Eingabe zurück', 10, tcStart[1]);
+  eq('Start 00:59:50:00: vor dem Start', null, tcStart[2]);
+  eq('Start 10:00:00:23 bei 23,976', '10:00:01:23', tcStart[3]);
+  eq('Ungültiger Start zählt als 01:00:00:00', '01:00:00:00', tcStart[4]);
+
   // Außerhalb des Vollbilds bleibt die Leiste immer sichtbar.
   await page.fill('#body', '');
   await page.evaluate(() => { document.activeElement.blur(); const p = document.getElementById('player'); p.playbackRate = 1; p.currentTime = 0; return p.play(); });

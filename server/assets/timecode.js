@@ -2,16 +2,22 @@
    Timecode für die Kundenansicht.
 
    Die Rechnung spiegelt edl.php (tc_base, tc_from_frames): Frames sind
-   round(t * fps), die Zählbasis ist round(fps), Non-Drop-Frame, Start immer
-   01:00:00:00. So zeigt die Seite denselben Timecode wie der EDL-Marker in
-   Resolve. Nicht t * Basis rechnen, sonst läuft 23,976 auseinander.
+   round(t * fps), die Zählbasis ist round(fps), Non-Drop-Frame. Der Start
+   ist der start_tc der Version (aus Resolve), ohne Angabe 01:00:00:00. So
+   zeigt die Seite denselben Timecode wie der EDL-Marker in Resolve. Nicht
+   t * Basis rechnen, sonst läuft 23,976 auseinander.
 
    Ohne Framerate gibt es nur M:SS (ab einer Stunde H:MM:SS).
    ============================================================ */
 window.ReviewTime = (function () {
   "use strict";
 
-  var START_HOURS = 1;
+  /** Start-Timecode als Frames. Ungültige Werte zählen als 01:00:00:00. */
+  function startFrames(start, base) {
+    var m = String(start == null ? "" : start).match(/^(\d{2}):(\d{2}):(\d{2}):(\d{2})$/);
+    if (!m || +m[2] > 59 || +m[3] > 59 || +m[4] >= base) return 3600 * base;
+    return ((+m[1] * 60 + +m[2]) * 60 + +m[3]) * base + +m[4];
+  }
 
   function pad(n) { return String(n).padStart(2, "0"); }
 
@@ -23,13 +29,13 @@ window.ReviewTime = (function () {
     return h > 0 ? h + ":" + pad(m) + ":" + pad(s) : m + ":" + pad(s);
   }
 
-  /** Sekunden als Timecode. Ohne Framerate als M:SS. */
-  function format(t, fps) {
+  /** Sekunden als Timecode ab start (HH:MM:SS:FF). Ohne Framerate als M:SS. */
+  function format(t, fps, start) {
     t = Number(t);
     if (!isFinite(t) || t < 0) t = 0;
     if (!fps) return plain(t);
     var base = Math.max(1, Math.round(fps));
-    var frames = Math.round(t * fps) + START_HOURS * 3600 * base;
+    var frames = Math.round(t * fps) + startFrames(start, base);
     var s = Math.floor(frames / base);
     return pad(Math.floor(s / 3600) % 24) + ":" + pad(Math.floor(s / 60) % 60) + ":" +
       pad(s % 60) + ":" + pad(frames % base);
@@ -37,17 +43,17 @@ window.ReviewTime = (function () {
 
   /**
    * Eingabe als Sekunden ab Videostart. Erlaubt sind HH:MM:SS:FF (nur mit
-   * Framerate), H:MM:SS, M:SS und reine Sekunden. Null bei Unsinn, vor dem
-   * Start und hinter dem Ende.
+   * Framerate, gezählt ab start), H:MM:SS, M:SS und reine Sekunden. Null bei
+   * Unsinn, vor dem Start und hinter dem Ende.
    */
-  function parse(input, fps, duration) {
+  function parse(input, fps, duration, start) {
     var v = String(input == null ? "" : input).trim();
     var m, sec;
     if ((m = v.match(/^(\d{1,2}):(\d{1,2}):(\d{1,2})[:;.](\d{1,2})$/))) {
       if (!fps) return null;
       var base = Math.max(1, Math.round(fps));
       if (+m[2] > 59 || +m[3] > 59 || +m[4] >= base) return null;
-      var frames = ((+m[1] * 60 + +m[2]) * 60 + +m[3]) * base + +m[4] - START_HOURS * 3600 * base;
+      var frames = ((+m[1] * 60 + +m[2]) * 60 + +m[3]) * base + +m[4] - startFrames(start, base);
       if (frames < 0) return null;
       sec = frames / fps;
     } else if ((m = v.match(/^(\d{1,2}):([0-5]\d):([0-5]\d)$/))) {

@@ -53,7 +53,7 @@
 
   // Timecode wie im Player und in der EDL, ohne Framerate M:SS.
   function fmtTime(sec) {
-    return window.ReviewTime.format(sec, BOOT.fps);
+    return window.ReviewTime.format(sec, BOOT.fps, BOOT.startTc);
   }
 
   function fmtDate(iso) {
@@ -335,6 +335,7 @@
         markers: $("markers"),
         fsTarget: document.querySelector(".review-main"),
         fps: BOOT.fps,
+        startTc: BOOT.startTc,
         onQuality: pickQuality
       });
     }

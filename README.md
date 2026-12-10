@@ -271,7 +271,9 @@ der API-Antwort für Kunden noch in der EDL. Kommentare vor der Umstellung haben
 keine E-Mail.
 
 Der Timecode in der Mitte der Bedienzeile ist auch ein Eingabefeld. Er läuft
-Non-Drop-Frame und beginnt immer bei `01:00:00:00`, wie die EDL. Ohne
+Non-Drop-Frame und beginnt beim Start-Timecode der Version, wie die EDL.
+Lädt das Resolve-Skript die Version hoch, ist das der Start der Timeline (oder
+des In-Punkts). Sonst beginnt er bei `01:00:00:00`. Ohne
 Framerate zeigt die Seite `M:SS`. Erlaubt sind `01:00:24:12` (nur mit
 Framerate), `0:31` und `12` (Sekunden ab Videostart). Enter springt ohne
 Autoplay. Ein ungültiger Wert oder eine Position hinter dem Ende färbt den
@@ -315,7 +317,7 @@ zeigt der Dialog ein Feld dafür. Der Wert ist danach fest.
 EDL in Resolve importieren:
 
 1. Im Admin die EDL der Version herunterladen (Pfeil an der Version in „Bearbeiten“ am Video).
-2. In Resolve die Timeline öffnen. Die EDL beginnt immer bei `01:00:00:00`. Startet die Timeline woanders, den Start-Timecode der Timeline anpassen.
+2. In Resolve die Timeline öffnen. Die EDL beginnt beim Start-Timecode der Version. Bei Uploads aus dem Browser ist das `01:00:00:00`. Startet die Timeline woanders, den Start-Timecode der Timeline anpassen.
 3. *Timeline → Import → Timeline Markers from EDL* wählen und die Datei öffnen.
 
 Offene Kommentare werden rote Marker, erledigte grüne. Kommentare ohne Timecode fehlen. Mehrere Kommentare auf demselben Frame werden ein Marker, weil Resolve pro Frame nur einen behält. Der Timecode zählt immer Non-Drop-Frame.

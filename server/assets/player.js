@@ -149,6 +149,7 @@ window.ReviewControls = (function () {
    *   opts.markers  Marker-Element von app.js, wandert zwischen Regler und Bedienzeile
    *   opts.fsTarget Element, das ins Vollbild geht (Video, Leiste und Marker zusammen)
    *   opts.fps      Framerate oder null
+   *   opts.startTc  Start-Timecode der Version (HH:MM:SS:FF) oder null
    *   opts.onQuality Rückruf mit "auto" oder der Höhe ("1080"), wenn der Kunde
    *                 eine Qualität wählt. Das Menü erscheint erst mit setQualities().
    * Ergebnis: { togglePlay, setSpeed, seekTo, setQualities }.
@@ -158,6 +159,7 @@ window.ReviewControls = (function () {
     var bar = opts.bar;
     var target = opts.fsTarget;
     var fps = opts.fps || null;
+    var startTc = opts.startTc || null;
     var fsRequest = target.requestFullscreen || target.webkitRequestFullscreen;
     var fsElement = function () { return document.fullscreenElement || document.webkitFullscreenElement; };
 
@@ -251,13 +253,13 @@ window.ReviewControls = (function () {
     function syncTime() {
       var d = duration();
       var t = video.currentTime || 0;
-      var now = window.ReviewTime.format(t, fps);
+      var now = window.ReviewTime.format(t, fps, startTc);
       // Während der Eingabe bleibt der getippte Wert stehen.
       if (document.activeElement !== tc) tc.value = now;
       seek.max = String(d);
       if (!scrubbing) seek.value = String(t);
       setFill(seek, d ? t / d : 0);
-      seek.setAttribute("aria-valuetext", now + " / " + window.ReviewTime.format(d, fps));
+      seek.setAttribute("aria-valuetext", now + " / " + window.ReviewTime.format(d, fps, startTc));
     }
     function syncVolume() {
       var silent = video.muted || video.volume === 0;
@@ -393,7 +395,7 @@ window.ReviewControls = (function () {
     tc.addEventListener("keydown", function (ev) {
       if (ev.key === "Enter" && !ev.isComposing) {
         ev.preventDefault();
-        var s = window.ReviewTime.parse(tc.value, fps, duration());
+        var s = window.ReviewTime.parse(tc.value, fps, duration(), startTc);
         if (s === null) { markBad(true); return; }
         markBad(false);
         seekTo(s);
