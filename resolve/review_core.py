@@ -224,3 +224,51 @@ def render_name(title, timeline_name):
     name = (title or timeline_name or "Review").strip()
     name = re.sub(r'[/\\:*?"<>|]+', "-", name)
     return name[:120] or "Review"
+
+
+# --- Marker auf der Timeline ---
+
+def apply_markers(timeline, data):
+    """Setzt die Kommentare aus GET /admin/versions/<id>/comments als Marker.
+
+    timeline ist ein Resolve-Timeline-Objekt (oder ein Fake in den Tests).
+    Löscht nur Marker mit customData „review:…“. Rückgabe: Text für das Fenster.
+    """
+    version = data["version"]
+    if version.get("fps") is None:
+        return "Die Version hat keine Framerate. Marker sind nicht möglich."
+    if str(timeline.GetSetting("timelineDropFrameTimecode")) == "1":
+        return "Drop-Frame-Timeline: Marker sind nicht möglich."
+    tl_fps = timeline.GetSetting("timelineFrameRate")
+    if not same_fps(tl_fps, version["fps"]):
+        return "Die Timeline läuft mit %s fps, die Version mit %s fps. Abgebrochen." % (tl_fps, version["fps"])
+
+    timed, untimed = marker_frames(data["comments"], float(version["fps"]),
+                                        version["start_tc"], timeline.GetStartTimecode())
+    groups = group_markers(timed, version["id"])
+
+    existing = timeline.GetMarkers() or {}
+    removed = 0
+    occupied = set()
+    for frame, info in existing.items():
+        if is_review_marker(info):
+            if timeline.DeleteMarkerAtFrame(frame):
+                removed += 1
+        else:
+            occupied.add(int(round(float(frame))))
+
+    placed, moved = place_markers(groups, occupied)
+    failed = 0
+    for m in placed:
+        if not timeline.AddMarker(m["frame"], m["color"], m["name"], m["note"], 1, m["custom_data"]):
+            failed += 1
+
+    lines = ["%d Marker gesetzt (v%d), %d alte Review-Marker entfernt." % (len(placed) - failed, version["number"], removed)]
+    if moved:
+        lines.append("%d Marker um einen oder mehr Frames verschoben, weil dort schon ein eigener Marker lag." % moved)
+    if failed:
+        lines.append("%d Marker ließen sich nicht setzen." % failed)
+    if untimed:
+        lines.append("\nKommentare ohne Timecode:")
+        lines += ["• %s: %s" % (c.get("author", ""), " ".join(str(c.get("body", "")).split())) for c in untimed]
+    return "\n".join(lines)
