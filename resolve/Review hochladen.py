@@ -24,7 +24,8 @@ import review_state as st  # noqa: E402
 CACHE = os.path.expanduser("~/Library/Caches/review-resolve")
 
 # Ob Resolve MarkIn in der Render-Job-Info absolut zählt (inklusive Timeline-Start).
-# Klärt der erste Test in Resolve, siehe Bauplan Task 11.
+# core.mark_in_is_absolute() erkennt das meist selbst. Die Konstante gilt nur, wenn
+# beide Deutungen passen. Bestätigt der erste Test in Resolve (Bauplan Task 11).
 MARK_IN_ABSOLUTE = True
 
 TARGET_VERSION = "Neue Version von …"
@@ -189,7 +190,9 @@ class Uploader:
             getattr(on, wid).TextChanged = lambda ev: self.refresh()
 
         self.timer = ui.Timer({"ID": "ReviewTick", "Interval": 300})
-        disp.On.ReviewTick.Timeout = self.on_tick
+        # Timer-Ereignisse kommen nur über disp.On.Timeout an, die Id steht in ev["who"]
+        # (in Resolve 21.2 geprüft). disp.On.<Id>.Timeout löst nie aus.
+        disp.On.Timeout = self.on_tick
         self.refresh()
 
     # --- Werte ---
@@ -266,6 +269,8 @@ class Uploader:
             self.fail("Rendern ließ sich nicht starten: %s" % e)
 
     def on_tick(self, ev):
+        if ev is not None and hasattr(ev, "get") and ev.get("who") not in (None, "ReviewTick"):
+            return
         if self.busy:
             return
         self.busy = True
@@ -358,7 +363,12 @@ class Uploader:
             return None, None, "Drop-Frame-Timeline: Marker später nicht möglich."
         start = job.get("TimelineStartTimecode") or self.timeline.GetStartTimecode()
         try:
-            return fps, core.render_start_tc(start, job.get("MarkIn"), fps, MARK_IN_ABSOLUTE), None
+            mark_in = job.get("MarkIn")
+            absolute = MARK_IN_ABSOLUTE
+            if mark_in is not None:
+                absolute = core.mark_in_is_absolute(mark_in, self.timeline.GetStartFrame(),
+                                                    self.timeline.GetEndFrame(), MARK_IN_ABSOLUTE)
+            return fps, core.render_start_tc(start, mark_in, fps, absolute), None
         except core.TimecodeError as e:
             return fps, None, str(e)
 

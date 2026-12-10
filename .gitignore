@@ -14,3 +14,7 @@ review-data/
 
 # Server-Zugang für deploy.sh
 deploy.env
+
+# Python
+__pycache__/
+*.pyc

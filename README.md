@@ -22,6 +22,7 @@ Läuft unter <https://review.maxlamm.de>.
 - Projekte, Videos und Versionen, Upload direkt zu Bunny, Papierkorb.
 - Kommentare als erledigt abhaken oder löschen.
 - EDL-Export mit Markern für DaVinci Resolve.
+- Resolve-Anbindung: aus Resolve rendern und direkt hochladen, Kommentare als Marker zurückholen.
 - Login mit Passwort und optional einem zweiten Faktor (TOTP).
 
 ## Stack
@@ -64,6 +65,7 @@ server/
   .htaccess
   config.sample.php
   tests/               smoke.sh, unit.php, e2e.sh, e2e.js, fake_bunny.php, config.test.php, bunny_probe.php, fixtures/
+resolve/               Resolve-Anbindung: Skripte, Module, install.sh, tests/
 docs/                  Specs, Baupläne, Berichte
 deploy.sh              Upload zum Server, Zugang aus deploy.env
 deploy.env.sample      Vorlage für deploy.env (gitignoriert)
@@ -318,6 +320,33 @@ EDL in Resolve importieren:
 
 Offene Kommentare werden rote Marker, erledigte grüne. Kommentare ohne Timecode fehlen. Mehrere Kommentare auf demselben Frame werden ein Marker, weil Resolve pro Frame nur einen behält. Der Timecode zählt immer Non-Drop-Frame.
 
+Einfacher geht es mit dem Skript „Review Marker holen“ (siehe „Resolve-Anbindung“). Das Skript kennt den Start-Timecode der Version und braucht keine EDL.
+
+## Resolve-Anbindung
+
+Zwei Skripte im Menü *Workspace → Scripts* von Resolve Studio. Spec: `docs/specs/2026-12-10-resolve-anbindung-design.md`.
+
+- **Review hochladen** rendert die aktuelle Timeline mit einem Render-Preset in einen Temp-Ordner und lädt die Datei zu Review. Ziel ist eine neue Version, ein neues Video in einem Projekt, ein neues Video in einem neuen Projekt oder ein Einzelnes Video. Framerate und Start-Timecode der Timeline gehen mit. Das Skript merkt sich, welche Timeline zu welchem Video gehört und welches Resolve-Projekt zu welchem Review-Projekt.
+- **Review Marker holen** setzt die Kommentare einer Version als Marker auf die aktuelle Timeline. Offen rot, erledigt grün. Das Skript löscht nur Marker, die es selbst gesetzt hat (customData `review:<version_id>`). Liegt auf einem Frame schon ein eigener Marker, rückt der Review-Marker einen Frame weiter.
+
+**Einrichten**
+
+1. Ein Token anlegen und direkt ins Schlüsselbund leiten (siehe „API-Token“):
+   `security add-generic-password -U -s review.maxlamm.de -a resolve -w "$(ssh <server> php <pfad>/token.php create 'Resolve Mac')"`
+2. `./resolve/install.sh` ausführen. Module landen in `~/Library/Application Support/review-resolve/lib/`, Skripte in `…/DaVinci Resolve/Fusion/Scripts/Utility/`.
+3. Resolve neu starten.
+
+Für einen lokalen Server die Adresse in `~/Library/Application Support/review-resolve/config.json` setzen: `{"base_url": "http://localhost:8080"}`.
+
+**Fehlerfälle**
+
+- Rendern scheitert oder wird abgebrochen: In Review entsteht nichts, der Temp-Ordner ist weg.
+- Upload scheitert: Die Datei bleibt unter `~/Library/Caches/review-resolve/`. Der nächste Start von „Review hochladen“ auf derselben Timeline bietet „Fortsetzen“ an. „Verwerfen“ lässt die Version in Review auf „wird hochgeladen“ stehen, sie gehört dann in den Papierkorb.
+- Drop-Frame-Timelines laden hoch, aber ohne Framerate und Start-Timecode. Marker gehen dafür nicht.
+- „Review Marker holen“ bricht ab, wenn die Framerate der Timeline nicht zur Version passt.
+
+**Tests:** `python3 -m unittest discover -s resolve/tests`. Die API-Tests starten eigene Server auf 8380 und 8391 mit dem Fake-Bunny. Die Skripte selbst laufen nur in Resolve, Handabnahme siehe Bauplan Task 11.
+
 Die Aufrufzahl zählt jeden Aufruf des fertigen Players, pro Version. Aufrufe des Admins, Link-Vorschauen (WhatsApp, iMessage, Slack) und die Passwortseite zählen nicht, ebenso Abrufe ohne Browser (curl, HEAD).
 
 ## API-Token
@@ -394,6 +423,9 @@ rm -rf "$(php -r 'echo sys_get_temp_dir();')/review-smoke"
 php -S localhost:8091 server/tests/fake_bunny.php &
 REVIEW_CONFIG="$PWD/server/tests/config.test.php" php -S localhost:8080 -t server server/index.php &
 ADMIN_PASSWORD=smoke-test-passwort FAKE_BUNNY=http://localhost:8091 ./server/tests/smoke.sh
+
+# Resolve-Anbindung (Python, startet eigene Server auf 8380/8391):
+python3 -m unittest discover -s resolve/tests
 
 # Browser-Test (startet eigene Server auf 8180/8191, braucht ffmpeg,
 # Google Chrome und Playwright global). E2E_ONLY=<Teil des Namens> filtert.

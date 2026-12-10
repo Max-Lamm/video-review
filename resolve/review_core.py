@@ -62,6 +62,23 @@ def render_start_tc(timeline_start_tc, mark_in, fps, mark_in_absolute=True):
     return tc_from_frames(first, base)
 
 
+def mark_in_is_absolute(mark_in, start_frame, end_frame, default=True):
+    """Erkennt, ob MarkIn absolut (mit Timeline-Start) oder relativ zählt.
+
+    Absolut liegt MarkIn zwischen start_frame und end_frame, relativ zwischen
+    0 und der Länge. Passen beide Bereiche (Timeline startet bei 0 oder sehr
+    früh), entscheidet default. Bei Start 0 ist das Ergebnis ohnehin gleich.
+    """
+    mark_in, start_frame, end_frame = int(mark_in), int(start_frame), int(end_frame)
+    absolute = start_frame <= mark_in <= end_frame
+    relative = 0 <= mark_in <= end_frame - start_frame
+    if absolute and not relative:
+        return True
+    if relative and not absolute:
+        return False
+    return default
+
+
 def same_fps(a, b):
     """Gleiche Framerate mit Spielraum für 23.976 gegen 23.98."""
     return abs(float(a) - float(b)) < 0.01

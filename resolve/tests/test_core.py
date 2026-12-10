@@ -51,6 +51,19 @@ class RenderStart(unittest.TestCase):
         self.assertEqual(core.render_start_tc("01:00:00:00", start + 23, 23.976), "01:00:00:23")
 
 
+class MarkInErkennung(unittest.TestCase):
+    def test_absolut(self):
+        # Timeline 01:00:00:00 bei 25 fps, 500 Frames lang.
+        self.assertTrue(core.mark_in_is_absolute(90250, 90000, 90500, default=False))
+
+    def test_relativ(self):
+        self.assertFalse(core.mark_in_is_absolute(250, 90000, 90500, default=True))
+
+    def test_start_null_nimmt_standard(self):
+        self.assertTrue(core.mark_in_is_absolute(10, 0, 500, default=True))
+        self.assertFalse(core.mark_in_is_absolute(10, 0, 500, default=False))
+
+
 class MarkerFrames(unittest.TestCase):
     def c(self, t, done=False, author="Kunde", body="Text", created="2026-12-10T10:00:00Z"):
         return {"t": t, "done": done, "author": author, "body": body, "created_at": created}
