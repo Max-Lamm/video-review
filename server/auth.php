@@ -144,3 +144,52 @@ function rate_limit_count(string $scope, int $windowSeconds = 3600): void {
         [':b' => rate_bucket($scope), ':w' => rate_window($windowSeconds)]
     );
 }
+
+/* ============================================================
+   API-Tokens
+
+   Für Skripte ohne Browser (Resolve-Anbindung). Ein Token darf alles, was
+   der Admin darf. Die Datenbank speichert nur den SHA-256-Hash, das Token
+   selbst sieht man nur einmal beim Anlegen (server/token.php).
+   ============================================================ */
+
+const TOKEN_PREFIX = 'rvw_';
+
+/** Legt ein Token an. Rückgabe: [id, token]. */
+function token_create(string $name): array {
+    $name = trim($name);
+    if ($name === '' || mb_strlen($name) > 100) {
+        throw new InvalidArgumentException('Name fehlt oder ist länger als 100 Zeichen.');
+    }
+    $token = TOKEN_PREFIX . bin2hex(random_bytes(32));
+    db_run(
+        'INSERT INTO api_tokens (name, token_hash, created_at) VALUES (:n, :h, :c)',
+        [':n' => $name, ':h' => hash('sha256', $token), ':c' => now_iso()]
+    );
+    return [db()->lastInsertRowID(), $token];
+}
+
+/** Das gültige, nicht gesperrte Token oder null. */
+function token_find(string $token): ?array {
+    if (!str_starts_with($token, TOKEN_PREFIX) || strlen($token) !== strlen(TOKEN_PREFIX) + 64) {
+        return null;
+    }
+    return db_one(
+        'SELECT id, name, created_at, last_used_at FROM api_tokens
+          WHERE token_hash = :h AND revoked_at IS NULL',
+        [':h' => hash('sha256', $token)]
+    );
+}
+
+function token_revoke(int $id): bool {
+    db_run(
+        'UPDATE api_tokens SET revoked_at = :t WHERE id = :id AND revoked_at IS NULL',
+        [':t' => now_iso(), ':id' => $id]
+    );
+    return db()->changes() === 1;
+}
+
+/** Alle Tokens ohne Hash, für die Kommandozeile. */
+function token_list(): array {
+    return db_all('SELECT id, name, created_at, last_used_at, revoked_at FROM api_tokens ORDER BY id');
+}

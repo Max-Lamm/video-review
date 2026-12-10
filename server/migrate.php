@@ -79,6 +79,17 @@ function db_create_schema(SQLite3 $conn): void {
             last_step INTEGER NOT NULL
         );
     ');
+    // API-Tokens für Skripte wie die Resolve-Anbindung. Nur der Hash steht hier.
+    $conn->exec('
+        CREATE TABLE IF NOT EXISTS api_tokens (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            name         TEXT NOT NULL,
+            token_hash   TEXT UNIQUE NOT NULL,
+            created_at   TEXT NOT NULL,
+            last_used_at TEXT,
+            revoked_at   TEXT
+        );
+    ');
     db_add_download_override($conn);
     db_add_comment_email($conn);
 }

@@ -442,6 +442,22 @@ check('Purge null mit Alter nimmt Altes, samt Projekt', [true, null, null], (fun
     return [trash_purge(null, 30) >= 1, find_project($p), find_video($v)];
 })());
 
+echo "\nAPI-Tokens\n";
+[$tokId, $tok] = token_create('Resolve Test');
+check('Token hat Präfix und Länge', [true, 68], [str_starts_with($tok, 'rvw_'), strlen($tok)]);
+check('Token wird gefunden', $tokId, (int)(token_find($tok)['id'] ?? 0));
+check('Falsches Token', null, token_find('rvw_' . str_repeat('0', 64)));
+check('Token ohne Präfix', null, token_find(substr($tok, 4)));
+check('Hash statt Token geht nicht', null, token_find(hash('sha256', $tok)));
+check('Datenbank speichert kein Klartext-Token', 0, (int)db_one('SELECT COUNT(*) AS n FROM api_tokens WHERE token_hash = :t', [':t' => $tok])['n']);
+check('Liste ohne Hash', false, array_key_exists('token_hash', token_list()[0]));
+check('Sperren', true, token_revoke($tokId));
+check('Zweites Sperren ändert nichts', false, token_revoke($tokId));
+check('Gesperrtes Token gilt nicht', null, token_find($tok));
+check('Leerer Name wird abgelehnt', true, (function () {
+    try { token_create('  '); return false; } catch (InvalidArgumentException $e) { return true; }
+})());
+
 // --- weitere Tests hier einfügen ---
 
 echo "\n$pass bestanden, $fail fehlgeschlagen\n";
