@@ -304,12 +304,39 @@ function handle_update_project(int $id, array $body): never {
 /* ---------- Videos und Versionen ---------- */
 
 /**
+ * Framerate und Start-Timecode beim Anlegen einer Version, z. B. aus Resolve.
+ * Beides optional. Ohne Werte bleibt es wie beim Upload im Browser: fps kommt
+ * später von Bunny, der Start ist 01:00:00:00. Rückgabe: [fps|null, start_tc].
+ */
+function parse_fps_start(array $body): array {
+    $fps = $body['fps'] ?? null;
+    $tc  = $body['start_tc'] ?? null;
+    if ($fps === null) {
+        if ($tc !== null) {
+            json_fail(422, 'Ein Start-Timecode braucht eine Framerate.');
+        }
+        return [null, '01:00:00:00'];
+    }
+    if (!is_numeric($fps) || (float)$fps < 1 || (float)$fps > 120) {
+        json_fail(422, 'Framerate zwischen 1 und 120 angeben, z. B. 25 oder 23.976.');
+    }
+    $tc = $tc === null ? '01:00:00:00' : (string)$tc;
+    if (!valid_timecode_format($tc)) {
+        json_fail(422, 'Start-Timecode im Format HH:MM:SS:FF angeben.');
+    }
+    if (tc_to_frames($tc, tc_base((float)$fps)) === null) {
+        json_fail(422, 'Die Frames im Start-Timecode passen nicht zur Framerate.');
+    }
+    return [(float)$fps, $tc];
+}
+
+/**
  * Legt bei Bunny ein Video für eine neue Version an und trägt die Version ein.
  * Scheitert Bunny, entsteht kein Eintrag. Die Nummer zählt über alle Versionen
  * inklusive Papierkorb, damit sie nie doppelt vergeben wird.
  * Rückgabe: [version_id, number, upload].
  */
-function create_version(array $video, string $filename): array {
+function create_version(array $video, string $filename, ?float $fps = null, string $startTc = '01:00:00:00'): array {
     $number = (int)(db_one(
         'SELECT COALESCE(MAX(number), 0) AS n FROM versions WHERE video_id = :v',
         [':v' => (int)$video['id']]
@@ -320,13 +347,15 @@ function create_version(array $video, string $filename): array {
         json_fail(502, $e->getMessage());
     }
     db_run(
-        'INSERT INTO versions (video_id, number, bunny_guid, video_status, original_ext, created_at)
-         VALUES (:v, :n, :guid, \'uploading\', :ext, :created)',
+        'INSERT INTO versions (video_id, number, bunny_guid, video_status, original_ext, fps, start_tc, created_at)
+         VALUES (:v, :n, :guid, \'uploading\', :ext, :fps, :tc, :created)',
         [
             ':v'       => (int)$video['id'],
             ':n'       => $number,
             ':guid'    => $guid,
             ':ext'     => original_extension($filename),
+            ':fps'     => $fps,
+            ':tc'      => $startTc,
             ':created' => now_iso(),
         ]
     );
@@ -343,6 +372,7 @@ function create_version(array $video, string $filename): array {
  */
 function handle_create_video(array $body): never {
     $title = parse_title($body['title'] ?? '');
+    [$fps, $startTc] = parse_fps_start($body);
     $projectId = $body['project_id'] ?? null;
     $download = 'off';
     $hash = null;
@@ -393,10 +423,11 @@ function handle_create_video(array $body): never {
         );
         $videoId = db()->lastInsertRowID();
         db_run(
-            'INSERT INTO versions (video_id, number, bunny_guid, video_status, original_ext, created_at)
-             VALUES (:v, :n, :guid, \'uploading\', :ext, :created)',
+            'INSERT INTO versions (video_id, number, bunny_guid, video_status, original_ext, fps, start_tc, created_at)
+             VALUES (:v, :n, :guid, \'uploading\', :ext, :fps, :tc, :created)',
             [':v' => $videoId, ':n' => $number, ':guid' => $guid,
-             ':ext' => original_extension((string)($body['filename'] ?? '')), ':created' => $now]
+             ':ext' => original_extension((string)($body['filename'] ?? '')),
+             ':fps' => $fps, ':tc' => $startTc, ':created' => $now]
         );
         $versionId = db()->lastInsertRowID();
         db()->exec('COMMIT');
@@ -430,6 +461,7 @@ function handle_get_video(int $id): never {
             'number'        => (int)$ver['number'],
             'video_status'  => $ver['video_status'],
             'fps'           => $ver['fps'] === null ? null : (float)$ver['fps'],
+            'start_tc'      => $ver['start_tc'],
             'created_at'    => $ver['created_at'],
             'comment_count' => comment_count((int)$ver['id']),
             'view_count'    => (int)$ver['view_count'],
@@ -478,7 +510,8 @@ function handle_update_video(int $id, array $body): never {
 /** POST /admin/videos/<id>/versions */
 function handle_create_version(int $videoId, array $body): never {
     $video = admin_video($videoId);
-    [$versionId, $number, $upload] = create_version($video, (string)($body['filename'] ?? ''));
+    [$fps, $startTc] = parse_fps_start($body);
+    [$versionId, $number, $upload] = create_version($video, (string)($body['filename'] ?? ''), $fps, $startTc);
     json_out(['ok' => true, 'version_id' => $versionId, 'number' => $number, 'upload' => $upload], 201);
 }
 
@@ -608,6 +641,26 @@ function handle_export_edl(int $id): never {
     header('Content-Disposition: attachment; filename="' . download_filename($name, '.edl') . '"');
     echo $edl;
     exit;
+}
+
+/**
+ * GET /admin/versions/<id>/comments
+ *
+ * Für die Resolve-Anbindung: Kommentare samt Framerate und Start-Timecode,
+ * damit das Skript die Marker selbst setzen kann.
+ */
+function handle_version_comments(int $id): never {
+    $ver = backfill_fps(refresh_version_status(admin_version($id)));
+    json_out([
+        'version' => [
+            'id'       => (int)$ver['id'],
+            'video_id' => (int)$ver['video_id'],
+            'number'   => (int)$ver['number'],
+            'fps'      => $ver['fps'] === null ? null : (float)$ver['fps'],
+            'start_tc' => $ver['start_tc'],
+        ],
+        'comments' => version_comments($id),
+    ]);
 }
 
 /** POST /admin/comments/<id>/delete */

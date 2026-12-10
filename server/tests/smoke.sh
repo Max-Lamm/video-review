@@ -161,6 +161,49 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     post_code /admin/trash/purge "$(ti project "$TOKEN_PID")" > /dev/null
 
     echo
+    echo "Endpunkte für Resolve"
+    # tpost <pfad> <json>: mit Token, setzt RCODE und RBODY.
+    tpost() {
+      local out
+      out="$(curl -s -w $'\n%{http_code}' -H "Authorization: Bearer $TOKEN" -X POST -H "$J" -d "$2" "$BASE$1")"
+      RCODE="${out##*$'\n'}"
+      RBODY="${out%$'\n'*}"
+    }
+    tget() { curl -s -H "Authorization: Bearer $TOKEN" "$BASE$1"; }
+    tpost /admin/videos '{"title":"smoke-resolve","filename":"Timeline 1.mov","project_id":null,"download":"off","fps":"abc"}'
+    check "fps ungültig" 422 "$RCODE"
+    tpost /admin/videos '{"title":"smoke-resolve","filename":"Timeline 1.mov","project_id":null,"download":"off","fps":24,"start_tc":"01:00:00:24"}'
+    check "Frames passen nicht zu 24 fps" 422 "$RCODE"
+    tpost /admin/videos '{"title":"smoke-resolve","filename":"Timeline 1.mov","project_id":null,"download":"off","start_tc":"01:00:00:00"}'
+    check "Start ohne fps" 422 "$RCODE"
+    tpost /admin/videos '{"title":"smoke-resolve","filename":"Timeline 1.mov","project_id":null,"download":"off","fps":25,"start_tc":"00:59:50:00"}'
+    check "Video mit fps und Start" 201 "$RCODE"
+    RVID="$(echo "$RBODY" | jfield id)"
+    RVER="$(echo "$RBODY" | jfield version_id)"
+    RGUID="$(echo "$RBODY" | jfield upload.guid)"
+    check "Version: fps" 25 "$(tget "/admin/versions/$RVER/comments" | jfield version.fps)"
+    check "Version: Start" 00:59:50:00 "$(tget "/admin/versions/$RVER/comments" | jfield version.start_tc)"
+    check "Version: video_id" "$RVID" "$(tget "/admin/versions/$RVER/comments" | jfield version.video_id)"
+    check "Video zeigt Start" 00:59:50:00 "$(tget "/admin/videos/$RVID" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo $d["versions"][0]["start_tc"] ?? "";')"
+    check "Upload melden mit Token" 200 "$(tcode "$TOKEN" -X POST "$BASE/admin/versions/$RVER/uploaded")"
+    fake_status "$RGUID" '{"status":4,"framerate":23.976}'
+    check "Bunny überschreibt fps nicht" 25 "$(tget "/admin/versions/$RVER/comments" | jfield version.fps)"
+    tpost "/admin/videos/$RVID/versions" '{"filename":"Timeline 1.mov","fps":23.976,"start_tc":"01:00:00:23"}'
+    check "Neue Version mit fps und Start" 201 "$RCODE"
+    RVER2="$(echo "$RBODY" | jfield version_id)"
+    check "Neue Version: Nummer" 2 "$(echo "$RBODY" | jfield number)"
+    check "Neue Version: Start" 01:00:00:23 "$(tget "/admin/versions/$RVER2/comments" | jfield version.start_tc)"
+    tpost "/admin/videos/$RVID/versions" '{"filename":"Timeline 1.mov"}'
+    check "Neue Version ohne Werte" 201 "$RCODE"
+    RVER3="$(echo "$RBODY" | jfield version_id)"
+    check "Ohne Werte: Start 01:00:00:00" 01:00:00:00 "$(tget "/admin/versions/$RVER3/comments" | jfield version.start_tc)"
+    check "Kommentare ohne Token" 401 "$(code "$BASE/admin/versions/$RVER/comments")"
+    check "Kommentare unbekannte Version" 404 "$(tcode "$TOKEN" "$BASE/admin/versions/999999/comments")"
+    check "Kommentare: leere Liste" "[]" "$(tget "/admin/versions/$RVER/comments" | jfield comments)"
+    post_code /admin/trash "$(ti video "$RVID")" > /dev/null
+    post_code /admin/trash/purge "$(ti video "$RVID")" > /dev/null
+
+    echo
     echo "Alte Projekt-Routen sind weg"
     check "alte Upload-Signatur"  404 "$(auth_code "$BASE/admin/projects/1/upload-signature")"
     check "alte EDL-Route"        404 "$(auth_code "$BASE/admin/projects/1/edl")"

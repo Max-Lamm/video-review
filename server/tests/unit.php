@@ -469,6 +469,12 @@ check('Nach 20 Fehlversuchen gesperrt, auch richtiges Token', 'limited', token_c
 db_run('DELETE FROM rate_limit');
 check('Nach Ablauf wieder gültig', 'ok', token_check($tok2));
 
+echo "\nFramerate und Start-Timecode beim Anlegen\n";
+check('Ohne Werte wie bisher', [null, '01:00:00:00'], parse_fps_start([]));
+check('25 fps ohne Start', [25.0, '01:00:00:00'], parse_fps_start(['fps' => 25]));
+check('23.976 mit Start', [23.976, '00:59:50:23'], parse_fps_start(['fps' => 23.976, 'start_tc' => '00:59:50:23']));
+check('fps als Text', [29.97, '01:00:00:00'], parse_fps_start(['fps' => '29.97']));
+
 // --- weitere Tests hier einfügen ---
 
 echo "\n$pass bestanden, $fail fehlgeschlagen\n";

@@ -147,6 +147,11 @@ if (preg_match('#^/admin/versions/(\d+)/edl$#', $path, $m) && $method === 'GET')
     handle_export_edl((int)$m[1]);
 }
 
+if (preg_match('#^/admin/versions/(\d+)/comments$#', $path, $m) && $method === 'GET') {
+    require_admin();
+    handle_version_comments((int)$m[1]);
+}
+
 if (preg_match('#^/admin/versions/(\d+)/uploaded$#', $path, $m) && $method === 'POST') {
     require_admin();
     require_csrf();
