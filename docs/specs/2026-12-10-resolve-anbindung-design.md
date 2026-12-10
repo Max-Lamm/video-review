@@ -2,7 +2,7 @@
 
 Stand: 2026-12-10, im Chat mit Max abgestimmt (Weg 1 von 3).
 
-**Fertig heißt:** Max rendert eine Timeline in Resolve über das Skript als neue Version eines bestehenden Videos. Der Kunde sieht die Version unter dem bekannten Link. Ein zweites Skript setzt die Kommentare als Marker auf die Timeline, jeden am richtigen Frame. Geprüft mit 25 fps, mit 23,976 fps und mit einer Timeline, die nicht bei 01:00:00:00 startet.
+**Fertig heißt:** Max rendert die erste Preview eines neuen Jobs aus Resolve und legt dabei im selben Dialog ein neues Projekt in Review an. Danach rendert er eine Timeline als neue Version eines bestehenden Videos. Der Kunde sieht die Version unter dem bekannten Link. Ein zweites Skript setzt die Kommentare als Marker auf die Timeline, jeden am richtigen Frame. Geprüft mit 25 fps, mit 23,976 fps und mit einer Timeline, die nicht bei 01:00:00:00 startet.
 
 **Zieldatum:** offen, Max setzt es.
 
@@ -14,7 +14,7 @@ Resolve lässt keine fremden Dienste in die Liste „Upload to“ (Preferences �
 
 ## Ziele
 
-1. Skript „Review hochladen“: Render-Preset wählen, Ziel in Review wählen, rendern, hochladen, Temp-Datei löschen.
+1. Skript „Review hochladen“: Render-Preset wählen, Ziel in Review wählen, rendern, hochladen, Temp-Datei löschen. Das Ziel ist eine neue Version, ein neues Video in einem bestehenden Projekt, ein neues Video in einem neuen Projekt oder ein Einzelnes Video.
 2. Skript „Review Marker holen“: Kommentare einer Version als Marker auf die aktuelle Timeline setzen.
 3. Framerate und Start-Timecode kommen aus Resolve. Das Problem mit 23,976 und mit dem Timeline-Start fällt damit weg.
 4. Review bekommt einen Zugang per API-Token, ohne Session, CSRF und TOTP.
@@ -24,7 +24,7 @@ Resolve lässt keine fremden Dienste in die Liste „Upload to“ (Preferences �
 - Erledigt-Status von Resolve zurück zu Review. Das ist Stufe 2 und bekommt eine eigene Spec.
 - Workflow-Integration-Panel (Electron). Das ist Weg 2 und nutzt später dieselbe API.
 - Upload während des Renderns. Der Upload fängt erst nach dem Rendern an.
-- Neue Projekte aus Resolve anlegen. Das Skript wählt nur bestehende Projekte oder „Einzelnes Video“.
+- Projekte aus Resolve bearbeiten, umbenennen oder löschen. Das Skript legt nur neue Projekte an.
 - Windows und Linux.
 
 ## Anti-Ziele
@@ -71,7 +71,7 @@ Das Skript nutzt die bestehenden Admin-Endpunkte. Neu oder erweitert sind nur dr
 
 `refresh_version_status()` und `backfill_fps()` überschreiben eine Framerate nicht, die schon gesetzt ist. Die Framerate aus Resolve bleibt damit stehen, Bunny füllt nur Lücken.
 
-Für die Auswahl im Skript reichen `GET /admin/library` (Projekte und Einzelne Videos) und `GET /admin/projects/<id>` (Videos eines Projekts).
+Für die Auswahl im Skript reichen `GET /admin/library` (Projekte und Einzelne Videos) und `GET /admin/projects/<id>` (Videos eines Projekts). Ein neues Projekt legt das Skript über den bestehenden Endpunkt `POST /admin/projects` an (`title`, optional `download` und `password`).
 
 ## Skript „Review hochladen“
 
@@ -89,21 +89,26 @@ Ein Fenster über den UIManager von Resolve:
 
 1. **Ziel:** Auswahl „Neue Version von …“ oder „Neues Video“.
    - Hat die aktuelle Timeline eine Verknüpfung, steht „Neue Version von <Video>“ vorne und ist gewählt.
-   - Ohne Verknüpfung steht „Neues Video“ vorne. Darunter: Projekt wählen (oder „Einzelnes Video“) und Titel eingeben. Der Titel ist mit dem Namen der Timeline vorbelegt.
+   - Ohne Verknüpfung steht „Neues Video“ vorne. Das ist der Fall beim ersten Rendern einer Preview. Darunter:
+     - **Projekt:** Liste mit „Neues Projekt …“ ganz oben, danach die bestehenden Projekte (neuestes zuerst), am Ende „Einzelnes Video“.
+     - **Neues Projekt:** Felder für den Projekttitel, Download (Aus, MP4, Original, beides, Standard Aus) und ein optionales Passwort. Der Projekttitel ist mit dem Namen des Resolve-Projekts vorbelegt.
+     - **Videotitel:** mit dem Namen der Timeline vorbelegt.
+   - Das Skript merkt sich das Resolve-Projekt und das Review-Projekt. Rendert Max eine zweite Timeline aus demselben Resolve-Projekt, ist das Review-Projekt schon gewählt.
    - „Neue Version von …“ ohne Verknüpfung zeigt eine Liste aller Videos, gruppiert nach Projekt.
 2. **Render-Preset:** Liste aus `GetRenderPresetList()`. Das Skript merkt sich die letzte Wahl.
-3. **Zusammenfassung:** eine Zeile, z. B. „Turbogrün / Spot 20s, wird v3“. Der Knopf „Rendern und hochladen“ steht darunter. Das erfüllt das Anti-Ziel zur sichtbaren Bestätigung.
+3. **Zusammenfassung:** eine Zeile, z. B. „Turbogrün / Spot 20s, wird v3“ oder „Neues Projekt Turbogrün / Spot 20s, wird v1“. Der Knopf „Rendern und hochladen“ steht darunter. Das erfüllt das Anti-Ziel zur sichtbaren Bestätigung.
 
 ### Ablauf
 
 1. Preset laden (`LoadRenderPreset`), dann `SetRenderSettings` mit `TargetDir` auf einen neuen Ordner unter `~/Library/Caches/review-resolve/` und `CustomName` auf „<Titel> v<n>“.
 2. `AddRenderJob`, dann `StartRendering([jobId])`. Das Fenster zeigt den Fortschritt aus `GetRenderJobStatus`.
 3. Nach dem Rendern den Render-Start berechnen: Start-Timecode der Timeline plus `MarkIn` aus der Render-Job-Info.
-4. Video oder Version anlegen (`POST /admin/videos` oder `POST /admin/videos/<id>/versions`) mit `filename`, `fps` (aus den Timeline-Einstellungen) und `start_tc` (Render-Start).
-5. Datei per TUS zu Bunny hochladen, mit der Signatur aus der Antwort. TUS baut das Skript selbst: ein `POST` legt den Upload an, danach `PATCH` in Stücken zu 32 MB. Bei einem Fehler fragt ein `HEAD` den Stand ab und der Upload setzt dort fort. Nach drei Fehlversuchen hintereinander bricht das Skript ab.
-6. `POST /admin/versions/<id>/uploaded`.
-7. Render-Job aus der Queue löschen (`DeleteRenderJob`). Temp-Ordner löschen.
-8. Verknüpfung speichern und den Link des Videos anzeigen, mit Knopf „Link kopieren“.
+4. Bei „Neues Projekt“ zuerst das Projekt anlegen (`POST /admin/projects`). Das Projekt entsteht erst nach einem erfolgreichen Rendern, damit ein Abbruch kein leeres Projekt hinterlässt.
+5. Video oder Version anlegen (`POST /admin/videos` oder `POST /admin/videos/<id>/versions`) mit `filename`, `fps` (aus den Timeline-Einstellungen) und `start_tc` (Render-Start).
+6. Datei per TUS zu Bunny hochladen, mit der Signatur aus der Antwort. TUS baut das Skript selbst: ein `POST` legt den Upload an, danach `PATCH` in Stücken zu 32 MB. Bei einem Fehler fragt ein `HEAD` den Stand ab und der Upload setzt dort fort. Nach drei Fehlversuchen hintereinander bricht das Skript ab.
+7. `POST /admin/versions/<id>/uploaded`.
+8. Render-Job aus der Queue löschen (`DeleteRenderJob`). Temp-Ordner löschen.
+9. Verknüpfung speichern und den Link des Videos anzeigen, mit Knopf „Link kopieren“.
 
 ### Fehler
 
@@ -114,7 +119,8 @@ Ein Fenster über den UIManager von Resolve:
 ### Verknüpfung
 
 - Datei `~/Library/Application Support/review-resolve/links.json`.
-- Schlüssel ist `GetUniqueId()` der Timeline, Wert ist `video_id` plus Titel zur Anzeige.
+- Timeline: Schlüssel ist `GetUniqueId()` der Timeline, Wert ist `video_id` plus Titel zur Anzeige.
+- Projekt: Schlüssel ist `GetUniqueId()` des Resolve-Projekts, Wert ist `project_id` des Review-Projekts.
 - Liegt das Video in Review im Papierkorb, verwirft das Skript die Verknüpfung und startet mit „Neues Video“.
 
 ## Skript „Review Marker holen“
