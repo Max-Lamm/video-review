@@ -49,13 +49,14 @@ server/
   db.php               Schema, Verbindung, Helfer
   migrate.php          Schema-Stand erkennen, altes Format beiseitelegen
   model.php            Projekte, Videos, Versionen, Papierkorb
-  auth.php             Session, CSRF, Rate-Limit
+  auth.php             Session, CSRF, Rate-Limit, API-Tokens
   api.php              öffentliche Endpunkte
   admin.php            Admin-Endpunkte
   bunny.php            Bunny-API, TUS-Signatur, CDN-Token
   edl.php              EDL-Export, Timecode-Rechnung
   totp.php             Zweiter Faktor
   cron.php             Papierkorb leeren (nur CLI)
+  token.php            API-Tokens anlegen, auflisten, sperren (nur CLI)
   views/               Seiten (admin.php, project.php, review.php, unlock.php, …)
   assets/              app.js, player.js, timecode.js, admin.js, admin-ui.js, admin-dialogs.js,
                        admin-upload.js, login.js, unlock.js, processing.js, style.css, base.css,
@@ -318,6 +319,20 @@ EDL in Resolve importieren:
 Offene Kommentare werden rote Marker, erledigte grüne. Kommentare ohne Timecode fehlen. Mehrere Kommentare auf demselben Frame werden ein Marker, weil Resolve pro Frame nur einen behält. Der Timecode zählt immer Non-Drop-Frame.
 
 Die Aufrufzahl zählt jeden Aufruf des fertigen Players, pro Version. Aufrufe des Admins, Link-Vorschauen (WhatsApp, iMessage, Slack) und die Passwortseite zählen nicht, ebenso Abrufe ohne Browser (curl, HEAD).
+
+## API-Token
+
+Skripte ohne Browser (die Resolve-Anbindung) nutzen die Admin-API mit einem Token statt mit Login. Ein Token darf alles, was der Admin darf. Die Datenbank speichert nur den SHA-256-Hash.
+
+Auf dem Server im Ordner der Anwendung:
+
+```bash
+php token.php create "Resolve Mac"   # gibt nur das Token aus, einmalig
+php token.php list                   # Id, Name, Anlage, letzte Nutzung, Status
+php token.php revoke <id>            # sperren
+```
+
+Das Skript schickt das Token als `Authorization: Bearer rvw_…`. Mit Token gilt die CSRF-Prüfung als erfüllt, eine Session entsteht nicht. Nach 20 falschen Tokens pro Stunde und IP antwortet der Server mit 429, auch auf ein richtiges Token. Die `.htaccess` reicht den Header `Authorization` an PHP weiter, sonst kommt er unter PHP-FPM nicht an.
 
 ## Zweiter Faktor (optional)
 

@@ -47,7 +47,7 @@ check "Login-Seite erreichbar"        200 "$(code "$BASE/admin")"
 
 echo
 echo "Includes sind keine Einstiegspunkte"
-for f in config.php db.php auth.php api.php admin.php bunny.php edl.php cron.php model.php migrate.php views/review.php; do
+for f in config.php db.php auth.php api.php admin.php bunny.php edl.php cron.php model.php migrate.php token.php views/review.php; do
   got="$(code "$BASE/$f")"
   # Unter Apache 403/404 (per .htaccess), unter `php -S` 200 mit leerem Body,
   # weil der Dev-Server keine .htaccess kennt. Beides ist hier akzeptabel;
@@ -141,6 +141,24 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     }
 
     curl -s -o /dev/null -X POST "$FAKE_BUNNY/_fake/reset"
+
+    echo
+    echo "API-Token"
+    HERE="$(cd "$(dirname "$0")" && pwd)"
+    TOKEN="$(REVIEW_CONFIG="$HERE/config.test.php" php "$HERE/../token.php" create smoke)"
+    BAD="rvw_0000000000000000000000000000000000000000000000000000000000000000"
+    tcode() { curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $1" "${@:2}"; }
+    check "Token angelegt" 68 "${#TOKEN}"
+    check "Bibliothek mit Token" 200 "$(tcode "$TOKEN" "$BASE/admin/library")"
+    check "Bibliothek mit falschem Token" 401 "$(tcode "$BAD" "$BASE/admin/library")"
+    check "Falsches Token trotz Session" 401 "$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -H "Authorization: Bearer $BAD" "$BASE/admin/library")"
+    check "Kein Cookie bei Token-Aufruf" 0 "$(curl -s -D - -o /dev/null -H "Authorization: Bearer $TOKEN" "$BASE/admin/library" | grep -ci '^set-cookie')"
+    check "Projekt anlegen mit Token ohne CSRF" 201 "$(tcode "$TOKEN" -X POST -H "$J" -d '{"title":"smoke-token-proj","download":"off"}' "$BASE/admin/projects")"
+    check "Projekt anlegen mit Session ohne CSRF" 401 "$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -X POST -H "$J" -d '{"title":"x","download":"off"}' "$BASE/admin/projects")"
+    check "Kaputter Header ist kein Token" 401 "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Basic abc" "$BASE/admin/library")"
+    TOKEN_PID="$(curl -s -H "Authorization: Bearer $TOKEN" "$BASE/admin/library" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach($d["projects"] as $p){ if($p["title"]==="smoke-token-proj") echo $p["id"]; }')"
+    post_code /admin/trash "$(ti project "$TOKEN_PID")" > /dev/null
+    post_code /admin/trash/purge "$(ti project "$TOKEN_PID")" > /dev/null
 
     echo
     echo "Alte Projekt-Routen sind weg"

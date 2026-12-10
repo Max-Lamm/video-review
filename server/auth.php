@@ -29,7 +29,15 @@ function is_admin(): bool {
     return ($_SESSION['admin'] ?? false) === true;
 }
 
+/**
+ * Mit Bearer-Token prüft nur das Token, eine Session startet dann nicht.
+ * Ein falsches Token endet mit 401, auch wenn eine Session bestünde.
+ */
 function require_admin(): void {
+    if (bearer_token() !== null) {
+        token_auth();
+        return;
+    }
     if (!is_admin()) {
         json_fail(401, 'Nicht eingeloggt');
     }
@@ -75,6 +83,11 @@ function csrf_token(): string {
 }
 
 function require_csrf(): void {
+    // CSRF braucht einen Cookie, den ein Token-Aufruf nicht hat.
+    if (bearer_token() !== null) {
+        token_auth();
+        return;
+    }
     start_session();
     $headers  = array_change_key_case(getallheaders(), CASE_LOWER);
     $provided = (string)($headers['x-csrf-token'] ?? '');
@@ -192,4 +205,52 @@ function token_revoke(int $id): bool {
 /** Alle Tokens ohne Hash, für die Kommandozeile. */
 function token_list(): array {
     return db_all('SELECT id, name, created_at, last_used_at, revoked_at FROM api_tokens ORDER BY id');
+}
+
+/**
+ * Das Token aus „Authorization: Bearer …“ oder null. Apache reicht den Header
+ * je nach Setup unter verschiedenen Namen weiter (siehe .htaccess).
+ */
+function bearer_token(): ?string {
+    $headers = function_exists('getallheaders') ? array_change_key_case(getallheaders(), CASE_LOWER) : [];
+    $value = (string)($headers['authorization']
+        ?? $_SERVER['HTTP_AUTHORIZATION']
+        ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION']
+        ?? '');
+    if (!preg_match('/^Bearer\s+(\S+)$/i', trim($value), $m)) {
+        return null;
+    }
+    return $m[1];
+}
+
+/**
+ * 'ok', 'invalid' oder 'limited'. Fehlversuche zählen pro IP, nach 20 in
+ * einer Stunde gilt auch ein richtiges Token nicht mehr.
+ */
+function token_check(string $token): string {
+    if (rate_limit_exceeded('token', 20)) {
+        return 'limited';
+    }
+    $row = token_find($token);
+    if ($row === null) {
+        rate_limit_count('token');
+        return 'invalid';
+    }
+    // Höchstens einmal pro Minute schreiben, sonst schreibt jeder Poll.
+    if ($row['last_used_at'] === null || strtotime($row['last_used_at']) < time() - 60) {
+        db_run('UPDATE api_tokens SET last_used_at = :t WHERE id = :id', [':t' => now_iso(), ':id' => (int)$row['id']]);
+    }
+    return 'ok';
+}
+
+/** Prüft das Bearer-Token einmal pro Anfrage und bricht sonst ab. */
+function token_auth(): void {
+    static $result = null;
+    $result ??= token_check((string)bearer_token());
+    if ($result === 'limited') {
+        json_fail(429, 'Zu viele falsche Tokens. Bitte eine Stunde warten.');
+    }
+    if ($result !== 'ok') {
+        json_fail(401, 'Token falsch oder gesperrt.');
+    }
 }

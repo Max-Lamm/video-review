@@ -458,6 +458,17 @@ check('Leerer Name wird abgelehnt', true, (function () {
     try { token_create('  '); return false; } catch (InvalidArgumentException $e) { return true; }
 })());
 
+echo "\nToken-Prüfung\n";
+[, $tok2] = token_create('Resolve Rate');
+db_run('DELETE FROM rate_limit');
+check('Gültiges Token', 'ok', token_check($tok2));
+check('last_used_at gesetzt', true, token_find($tok2)['last_used_at'] !== null);
+check('Falsches Token', 'invalid', token_check('rvw_' . str_repeat('a', 64)));
+for ($i = 0; $i < 19; $i++) { token_check('rvw_' . str_repeat('b', 64)); }
+check('Nach 20 Fehlversuchen gesperrt, auch richtiges Token', 'limited', token_check($tok2));
+db_run('DELETE FROM rate_limit');
+check('Nach Ablauf wieder gültig', 'ok', token_check($tok2));
+
 // --- weitere Tests hier einfügen ---
 
 echo "\n$pass bestanden, $fail fehlgeschlagen\n";

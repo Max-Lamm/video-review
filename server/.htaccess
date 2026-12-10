@@ -25,8 +25,17 @@ RewriteRule ^(.*)$ https://review.maxlamm.de/$1 [R=301,L]
 # Regeln führt Apache sie direkt aus (200 mit leerem Body, weil sie nur
 # Funktionen definieren). Nur index.php darf angefordert werden.
 # cron.php läuft nur per Cronjob auf der Konsole und bricht sonst selbst ab.
-RewriteRule ^(db|auth|totp|api|admin|bunny|config|edl|cron|model|migrate)\.php$ - [R=404,L]
+RewriteRule ^(db|auth|totp|api|admin|bunny|config|edl|cron|model|migrate|token)\.php$ - [R=404,L]
 RewriteRule ^(views|tests)/ - [R=404,L]
+
+# ------------------------------------------------------------------
+# Authorization-Header an PHP weiterreichen (API-Token der Resolve-Anbindung).
+# PHP-FPM bekommt ihn sonst nicht. Bewusst kein `CGIPassAuth On`: ist die
+# Direktive in der .htaccess nicht erlaubt, liefert Apache für jede Anfrage
+# einen 500. PHP liest HTTP_AUTHORIZATION oder REDIRECT_HTTP_AUTHORIZATION.
+# ------------------------------------------------------------------
+RewriteCond %{HTTP:Authorization} .
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 
 # Dateien und Ordner mit führendem Punkt nie ausliefern.
 RewriteRule (^|/)\. - [F,L]
