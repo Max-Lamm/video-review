@@ -146,3 +146,81 @@ def place_markers(markers, occupied):
 def is_review_marker(info):
     """True für Marker, die das Skript gesetzt hat (customData beginnt mit review:)."""
     return str((info or {}).get("customData") or "").startswith(MARKER_PREFIX)
+
+
+# --- Auswahl im Dialog „Review hochladen“ ---
+# Eingabe ist die Antwort von GET /admin/links (projects, videos, share_base).
+
+NEW_PROJECT = "Neues Projekt …"
+SINGLE_VIDEO = "Einzelnes Video"
+
+DOWNLOAD_CHOICES = [("Aus", "off"), ("MP4", "mp4"), ("Original", "original"), ("MP4 und Original", "both")]
+
+
+def project_choices(links):
+    """Neues Projekt, dann die Projekte (neuestes zuerst), dann Einzelnes Video.
+
+    Rückgabe: Liste von (label, project_id). Neues Projekt hat die Id "new",
+    Einzelnes Video die Id None.
+    """
+    projects = sorted(links.get("projects", []), key=lambda p: (p.get("updated_at") or "", p["id"]), reverse=True)
+    return [(NEW_PROJECT, "new")] + [(p["title"], p["id"]) for p in projects] + [(SINGLE_VIDEO, None)]
+
+
+def video_choices(links):
+    """Alle Videos als „Projekt / Video“, Einzelne Videos als „Einzeln / Video“.
+
+    Rückgabe: Liste von (label, video_id), sortiert nach Label.
+    """
+    out = []
+    for v in links.get("videos", []):
+        prefix = v.get("project_title") or "Einzeln"
+        out.append(("%s / %s" % (prefix, v["title"]), v["id"]))
+    return sorted(out, key=lambda x: x[0].lower())
+
+
+def find_video(links, video_id):
+    for v in links.get("videos", []):
+        if v["id"] == video_id:
+            return v
+    return None
+
+
+def video_url(links, video_id):
+    """Kunden-Link eines Videos wie im Admin: /r/<slug> oder /p/<projekt>/<slug>."""
+    v = find_video(links, video_id)
+    if v is None:
+        return None
+    base = links.get("share_base", "").rstrip("/")
+    if v.get("project_id") is None:
+        return "%s/r/%s" % (base, v["slug"])
+    for p in links.get("projects", []):
+        if p["id"] == v["project_id"]:
+            return "%s/p/%s/%s" % (base, p["slug"], v["slug"])
+    return None
+
+
+def summary_new_video(project_label, project_title, video_title):
+    if project_label == NEW_PROJECT:
+        return "Neues Projekt %s / %s, wird v1" % (project_title.strip(), video_title.strip())
+    if project_label == SINGLE_VIDEO:
+        return "Einzelnes Video %s, wird v1" % video_title.strip()
+    return "%s / %s, wird v1" % (project_label, video_title.strip())
+
+
+def summary_new_version(links, video_id):
+    v = find_video(links, video_id)
+    if v is None:
+        return ""
+    prefix = v.get("project_title") or "Einzeln"
+    current = (v.get("version") or {}).get("number")
+    if current is None:
+        return "%s / %s, neue Version" % (prefix, v["title"])
+    return "%s / %s, neue Version nach v%d" % (prefix, v["title"], current)
+
+
+def render_name(title, timeline_name):
+    """Dateiname für den Render ohne Zeichen, die im Dateisystem stören."""
+    name = (title or timeline_name or "Review").strip()
+    name = re.sub(r'[/\\:*?"<>|]+', "-", name)
+    return name[:120] or "Review"

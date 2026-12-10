@@ -131,6 +131,10 @@ class Client:
     def mark_uploaded(self, version_id):
         return self.post("/admin/versions/%d/uploaded" % int(version_id))
 
+    def links(self):
+        """Alle Projekte und Videos mit Projekt-Titel, ohne Papierkorb."""
+        return self.get("/admin/links")
+
     def version_comments(self, version_id):
         return self.get("/admin/versions/%d/comments" % int(version_id))
 
@@ -190,49 +194,84 @@ def _filetype(path):
     return {".mp4": "video/mp4", ".m4v": "video/mp4", ".mxf": "application/mxf"}.get(ext, "video/quicktime")
 
 
+class TusUpload:
+    """TUS-Upload in Schritten, damit ein Fenster zwischen den Stücken reagieren kann.
+
+    step() sendet ein Stück und liefert True, solange noch etwas fehlt.
+    Nach Fehlern fragt HEAD den Stand ab, nach max_retries Fehlern hintereinander
+    bricht step() mit ApiError ab. Die Datei bleibt dabei immer liegen.
+    """
+
+    def __init__(self, path, sig, upload_url=None, on_url=None, chunk_size=CHUNK_SIZE,
+                 max_retries=3, sleep=time.sleep):
+        self.path = path
+        self.sig = sig
+        self.url = upload_url
+        self.on_url = on_url
+        self.chunk_size = chunk_size
+        self.max_retries = max_retries
+        self.sleep = sleep
+        self.size = os.path.getsize(path)
+        self.offset = None
+        self.failures = 0
+
+    def set_signature(self, sig):
+        self.sig = sig
+
+    @property
+    def done(self):
+        return self.offset is not None and self.offset >= self.size
+
+    def start(self):
+        if self.url is None:
+            self.url = tus_create(self.sig, self.size, os.path.basename(self.path), _filetype(self.path))
+            if self.on_url:
+                self.on_url(self.url)
+            self.offset = 0
+        else:
+            self.offset = tus_offset(self.url, self.sig)
+
+    def step(self):
+        if self.offset is None:
+            self.start()
+        if self.done:
+            return False
+        with open(self.path, "rb") as f:
+            f.seek(self.offset)
+            chunk = f.read(self.chunk_size)
+        headers = _tus_headers(self.sig)
+        headers["Upload-Offset"] = str(self.offset)
+        headers["Content-Type"] = "application/offset+octet-stream"
+        try:
+            _, resp_headers = _tus_call("PATCH", self.url, headers, data=chunk, timeout=300)
+            self.offset = int(resp_headers.get("Upload-Offset", self.offset + len(chunk)))
+            self.failures = 0
+        except ApiError as e:
+            self.failures += 1
+            if self.failures >= self.max_retries:
+                raise ApiError("Upload abgebrochen nach %d Fehlversuchen: %s" % (self.failures, e), e.status)
+            self.sleep(2 ** (self.failures - 1))
+            try:
+                self.offset = tus_offset(self.url, self.sig)
+            except ApiError:
+                pass
+        return not self.done
+
+
 def tus_upload(path, sig, upload_url=None, on_url=None, progress=None, should_cancel=None,
                chunk_size=CHUNK_SIZE, max_retries=3, sleep=time.sleep):
-    """Lädt die Datei per TUS hoch und setzt nach Fehlern fort.
+    """Lädt die Datei komplett hoch (blockierend). Rückgabe: die Upload-Adresse.
 
-    upload_url: Adresse eines angefangenen Uploads, dann fragt HEAD den Stand ab.
-    on_url(url): wird nach dem Anlegen aufgerufen, damit der Zustand die Adresse kennt.
-    progress(gesendet, gesamt), should_cancel() -> bool.
-    Nach max_retries Fehlern hintereinander bricht der Upload mit ApiError ab.
+    progress(gesendet, gesamt) vor jedem Stück, should_cancel() -> bool.
     """
-    size = os.path.getsize(path)
-    if upload_url is None:
-        upload_url = tus_create(sig, size, os.path.basename(path), _filetype(path))
-        if on_url:
-            on_url(upload_url)
-        offset = 0
-    else:
-        offset = tus_offset(upload_url, sig)
-
-    failures = 0
-    with open(path, "rb") as f:
-        while offset < size:
-            if should_cancel and should_cancel():
-                raise UploadCancelled()
-            if progress:
-                progress(offset, size)
-            f.seek(offset)
-            chunk = f.read(chunk_size)
-            headers = _tus_headers(sig)
-            headers["Upload-Offset"] = str(offset)
-            headers["Content-Type"] = "application/offset+octet-stream"
-            try:
-                _, resp_headers = _tus_call("PATCH", upload_url, headers, data=chunk, timeout=300)
-                offset = int(resp_headers.get("Upload-Offset", offset + len(chunk)))
-                failures = 0
-            except ApiError as e:
-                failures += 1
-                if failures >= max_retries:
-                    raise ApiError("Upload abgebrochen nach %d Fehlversuchen: %s" % (failures, e), e.status)
-                sleep(2 ** (failures - 1))
-                try:
-                    offset = tus_offset(upload_url, sig)
-                except ApiError:
-                    pass
+    up = TusUpload(path, sig, upload_url, on_url, chunk_size, max_retries, sleep)
+    up.start()
+    while not up.done:
+        if should_cancel and should_cancel():
+            raise UploadCancelled()
+        if progress:
+            progress(up.offset, up.size)
+        up.step()
     if progress:
-        progress(size, size)
-    return upload_url
+        progress(up.size, up.size)
+    return up.url

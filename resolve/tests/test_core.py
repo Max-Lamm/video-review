@@ -129,5 +129,44 @@ class Platzieren(unittest.TestCase):
         self.assertFalse(core.is_review_marker({}))
 
 
+LINKS = {
+    "share_base": "https://review.example",
+    "projects": [
+        {"id": 1, "slug": "pa", "title": "Alt", "updated_at": "2026-01-01"},
+        {"id": 2, "slug": "pb", "title": "Neu", "updated_at": "2026-12-01"},
+    ],
+    "videos": [
+        {"id": 10, "slug": "va", "title": "Spot", "project_id": 2, "project_title": "Neu", "version": {"number": 2}},
+        {"id": 11, "slug": "vb", "title": "Allein", "project_id": None, "project_title": None, "version": None},
+    ],
+}
+
+
+class Auswahl(unittest.TestCase):
+    def test_projekte(self):
+        self.assertEqual(core.project_choices(LINKS),
+                         [("Neues Projekt …", "new"), ("Neu", 2), ("Alt", 1), ("Einzelnes Video", None)])
+
+    def test_videos(self):
+        self.assertEqual(core.video_choices(LINKS), [("Einzeln / Allein", 11), ("Neu / Spot", 10)])
+
+    def test_urls(self):
+        self.assertEqual(core.video_url(LINKS, 10), "https://review.example/p/pb/va")
+        self.assertEqual(core.video_url(LINKS, 11), "https://review.example/r/vb")
+        self.assertIsNone(core.video_url(LINKS, 99))
+
+    def test_zusammenfassung(self):
+        self.assertEqual(core.summary_new_video("Neues Projekt …", " Turbogrün ", "Spot 20s"),
+                         "Neues Projekt Turbogrün / Spot 20s, wird v1")
+        self.assertEqual(core.summary_new_video("Neu", "", "Spot"), "Neu / Spot, wird v1")
+        self.assertEqual(core.summary_new_video("Einzelnes Video", "", "Spot"), "Einzelnes Video Spot, wird v1")
+        self.assertEqual(core.summary_new_version(LINKS, 10), "Neu / Spot, neue Version nach v2")
+        self.assertEqual(core.summary_new_version(LINKS, 11), "Einzeln / Allein, neue Version")
+
+    def test_render_name(self):
+        self.assertEqual(core.render_name("Spot: 20s/v2", "TL"), "Spot- 20s-v2")
+        self.assertEqual(core.render_name("", "Timeline 1"), "Timeline 1")
+
+
 if __name__ == "__main__":
     unittest.main()
