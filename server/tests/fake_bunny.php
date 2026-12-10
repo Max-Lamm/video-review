@@ -10,6 +10,7 @@ declare(strict_types=1);
  *   POST /_fake/reset              alles leeren, auch den Löschzähler
  *   GET  /_fake/deleted            {"deleted": n}, Zahl der DELETE-Anfragen seit dem Reset
  *   POST /_fake/fail-next          nächste API-Anfrage antwortet mit 500
+ *   POST /_fake/tus-fail-next      nächstes TUS-PATCH antwortet mit 500 und speichert nichts
  *   POST /_fake/status/<guid>      Felder des Videos überschreiben, z. B.
  *                                  {"status":4,"hasMP4Fallback":true,"availableResolutions":"720p,1080p"}
  */
@@ -55,6 +56,11 @@ if ($path === '/_fake/reset') {
 if ($path === '/_fake/deleted') {
     out(200, ['deleted' => (int)($db['deleted'] ?? 0)]);
 }
+if ($path === '/_fake/tus-fail-next') {
+    $db['tus_fail_next'] = true;
+    $save();
+    out(200, ['ok' => true]);
+}
 if ($path === '/_fake/fail-next') {
     $db['fail_next'] = true;
     $save();
@@ -98,6 +104,15 @@ if (preg_match('#^/tusupload/([0-9a-f]{16})$#', $path, $m)) {
         exit;
     }
     if ($method === 'PATCH') {
+        if (!empty($db['tus_fail_next'])) {
+            $db['tus_fail_next'] = false;
+            $save();
+            out(500, ['Message' => 'Simulierter Abbruch']);
+        }
+        // Wie echtes TUS: Der Client muss den Stand kennen, sonst 409.
+        if ((int)($_SERVER['HTTP_UPLOAD_OFFSET'] ?? -1) !== $u['offset']) {
+            out(409, ['Message' => 'Offset passt nicht']);
+        }
         $u['offset'] += strlen((string)file_get_contents('php://input'));
         $db['tus'][$m[1]] = $u;
         if ($u['offset'] >= $u['length']) {
