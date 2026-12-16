@@ -55,4 +55,10 @@ return [
     // Tage, die Einträge im Papierkorb liegen, bevor server/cron.php sie
     // endgültig löscht. Weggelassen heißt 14.
     'TRASH_DAYS' => 14,
+
+    // Optional: Matomo-Tracking (server/matomo.php). Leer heißt aus.
+    // Der Token gehört einem Matomo-Nutzer mit Schreibrecht nur auf diese Site.
+    'MATOMO_URL'     => 'https://stats.maxlamm.de',
+    'MATOMO_SITE_ID' => '',
+    'MATOMO_TOKEN'   => '',
 ];

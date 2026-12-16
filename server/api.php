@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/matomo.php';
+
 /**
  * Öffentliche Endpunkte. Zugang ist der unerratbare Slug. Hat ein Video oder
  * sein Projekt ein Passwort, braucht jeder Endpunkt zusätzlich eine Freigabe
@@ -104,6 +106,11 @@ function handle_project_unlock(string $slug, array $body): never {
  * schon vor dem ersten echten Aufruf auf 1. curl und ein fehlender
  * User-Agent sind auch kein Kunde.
  */
+/** Name eines Videos für Matomo: Projekt und Video, ohne Projekt nur das Video. */
+function review_label(array $video, ?array $project): string {
+    return $project !== null ? $project['title'] . ' / ' . $video['title'] : (string)$video['title'];
+}
+
 function is_link_preview(string $userAgent): bool {
     return $userAgent === ''
         || (bool)preg_match('/bot|crawl|spider|preview|facebookexternalhit|whatsapp|slack|telegram|discord|skype|curl|wget/i', $userAgent);
@@ -187,6 +194,9 @@ function handle_add_comment(string $slug, array $body): never {
         ]
     );
     $id = db()->lastInsertRowID();
+    if (!is_admin()) {
+        matomo_track(['e_c' => 'Review', 'e_a' => 'Kommentar', 'e_n' => review_label($r['video'], $r['project'])]);
+    }
 
     $row = db_one('SELECT id, author, t, body, done, created_at FROM comments WHERE id = :id', [':id' => $id]);
     json_out([
@@ -293,6 +303,9 @@ function handle_download(string $slug): never {
     }
 
     $name = download_filename($video['title'], $ext);
+    if (!is_admin()) {
+        matomo_track(['e_c' => 'Review', 'e_a' => 'Download ' . $choice, 'e_n' => review_label($video, $project)]);
+    }
     header('Location: ' . bunny_signed_file($ver['bunny_guid'], $file, 600, $name), true, 302);
     exit;
 }

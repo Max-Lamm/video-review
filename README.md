@@ -448,6 +448,18 @@ curl -so /dev/null -w '%{http_code}\n' https://review.maxlamm.de/config.php
 Dazu im Netzwerk-Tab einer Kundenansicht nachsehen: Anfragen gehen nur an
 `review.maxlamm.de` und an den CDN-Host der Library.
 
+## Tracking mit Matomo (optional)
+
+`server/matomo.php` meldet Aufrufe serverseitig an eine Matomo-Instanz, ohne JavaScript und ohne Cookies. Die CSP bleibt dadurch unverändert. Ohne `MATOMO_TOKEN` und `MATOMO_SITE_ID` in `config.php` passiert nichts.
+
+- Seitenaufruf `Video: <Projekt> / <Video>` im Player. Es zählt dasselbe wie der Aufrufzähler im Admin.
+- Seitenaufruf `Projekt: <Projekt>` auf der Projektseite.
+- Ereignis `Review / Kommentar / <Projekt> / <Video>` bei jedem Kommentar. Name und E-Mail der Kommentierenden gehen nicht an Matomo.
+- Ereignis `Review / Download mp4|original / <Projekt> / <Video>` bei jedem Download.
+- Ohne Projekt steht nur der Videotitel.
+
+Der Request an Matomo läuft erst, wenn der Browser die Antwort hat. Fehler bleiben still. Der Admin, Link-Vorschauen und Bots zählen nicht. Matomo kürzt die IP-Adresse. Der Token gehört einem eigenen Matomo-Nutzer mit Schreibrecht nur auf diese Site, nicht dem Superuser.
+
 ## Grenzen
 
 - Ein Admin, ein Passwort. Keine Benutzerverwaltung.

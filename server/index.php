@@ -275,6 +275,7 @@ function render_player(string $vslug, ?string $projectSlug): never {
     // enden schon oben, der Betreiber, Link-Vorschauen und HEAD zählen nicht.
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && !is_admin() && !is_link_preview((string)($_SERVER['HTTP_USER_AGENT'] ?? ''))) {
         count_view((int)$version['id']);
+        matomo_track(['action_name' => 'Video: ' . review_label($video, $project)]);
     }
     $current = current_version((int)$video['id']);
     $isCurrent = (int)$version['id'] === (int)$current['id'];
@@ -303,7 +304,7 @@ function render_player(string $vslug, ?string $projectSlug): never {
     ]);
 }
 
-/** Kunden-Projektseite /p/<pslug>. Zählt keine Aufrufe, nur der Player zählt. */
+/** Kunden-Projektseite /p/<pslug>. Der Aufrufzähler zählt nur im Player, Matomo zählt auch die Projektseite. */
 function render_project(string $pslug): never {
     $project = find_project_by_slug($pslug);
     if (!$project || $project['trashed_at'] !== null) {
@@ -311,6 +312,9 @@ function render_project(string $pslug): never {
     }
     if (!has_access(access_owner(['slug' => ''], $project))) {
         render_unlock('/api/project/' . $pslug . '/unlock');
+    }
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && !is_admin()) {
+        matomo_track(['action_name' => 'Projekt: ' . $project['title']]);
     }
     $tiles = project_tiles($project);
     $dates = array_filter(array_column($tiles, 'created_at'));
