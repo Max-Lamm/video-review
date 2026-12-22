@@ -138,6 +138,15 @@ class Client:
     def version_comments(self, version_id):
         return self.get("/admin/versions/%d/comments" % int(version_id))
 
+    def set_comments_done(self, version_id, changes):
+        """Erledigt-Status senden. changes: {kommentar_id: bool}. Rückgabe: Ids, die es nicht mehr gibt."""
+        items = [{"id": int(i), "done": bool(d)} for i, d in sorted(changes.items())]
+        missing = []
+        for start in range(0, len(items), 500):
+            r = self.post("/admin/versions/%d/comments/done" % int(version_id), {"changes": items[start:start + 500]})
+            missing += r.get("missing", [])
+        return missing
+
 
 # --- TUS ---
 

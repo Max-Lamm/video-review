@@ -663,6 +663,35 @@ function handle_version_comments(int $id): never {
     ]);
 }
 
+/** Prüft die Änderungen aus dem Body: [{id, done}, ...], 1 bis 500 Einträge. */
+function parse_done_changes(mixed $changes): ?array {
+    if (!is_array($changes) || !array_is_list($changes) || !$changes || count($changes) > 500) {
+        return null;
+    }
+    $out = [];
+    foreach ($changes as $c) {
+        if (!is_array($c) || !is_int($c['id'] ?? null) || $c['id'] < 1 || !is_bool($c['done'] ?? null)) {
+            return null;
+        }
+        $out[] = ['id' => $c['id'], 'done' => $c['done']];
+    }
+    return $out;
+}
+
+/**
+ * POST /admin/versions/<id>/comments/done
+ *
+ * Für die Resolve-Anbindung: Erledigt-Status aus den Markern der Timeline.
+ */
+function handle_set_comments_done(int $id, array $body): never {
+    admin_version($id);
+    $changes = parse_done_changes($body['changes'] ?? null);
+    if ($changes === null) {
+        json_fail(422, 'Ungültige Änderungen');
+    }
+    json_out(['ok' => true] + set_comments_done($id, $changes));
+}
+
 /** POST /admin/comments/<id>/delete */
 function handle_delete_comment(int $id): never {
     db_run('DELETE FROM comments WHERE id = :id', [':id' => $id]);

@@ -109,6 +109,31 @@ def _one_line(text):
     return " ".join(str(text).split())
 
 
+# --- Daten im Marker ---
+# customData ist in Resolve unsichtbar und übersteht Umfärben, Verschieben und
+# das Duplizieren der Timeline. Format: review:<version_id>:<r|g>:<id>,<id>
+# r und g sind die Farbe beim Holen. Bis 2026-12 hieß es nur review:<version_id>.
+
+_CUSTOM = re.compile(r"^review:(\d+)(?::([rg]):(\d+(?:,\d+)*))?$")
+
+
+def build_custom_data(version_id, color, comment_ids):
+    base = "%s%d" % (MARKER_PREFIX, int(version_id))
+    if not comment_ids:
+        return base
+    return "%s:%s:%s" % (base, "g" if color == "Green" else "r", ",".join(str(int(i)) for i in comment_ids))
+
+
+def parse_custom_data(text):
+    """(version_id, farbe, ids) oder None. Im alten Format sind farbe None und ids leer."""
+    m = _CUSTOM.match(str(text or ""))
+    if not m:
+        return None
+    if m.group(2) is None:
+        return int(m.group(1)), None, []
+    return int(m.group(1)), "Green" if m.group(2) == "g" else "Red", [int(i) for i in m.group(3).split(",")]
+
+
 def group_markers(timed, version_id):
     """Ein Marker pro Frame, wie in der EDL.
 
@@ -135,7 +160,9 @@ def group_markers(timed, version_id):
             "color": "Red" if is_open else "Green",
             "name": name,
             "note": note,
-            "custom_data": "%s%d" % (MARKER_PREFIX, int(version_id)),
+            "custom_data": build_custom_data(
+                version_id, "Red" if is_open else "Green",
+                [c["id"] for c in group if c.get("id") is not None]),
         })
     return out
 
@@ -289,3 +316,116 @@ def apply_markers(timeline, data):
         lines.append("\nKommentare ohne Timecode:")
         lines += ["• %s: %s" % (c.get("author", ""), " ".join(str(c.get("body", "")).split())) for c in untimed]
     return "\n".join(lines)
+
+
+# --- Erledigt-Status zurück an Review ---
+
+def status_changes(markers):
+    """Was Max seit dem letzten Holen umgefärbt hat.
+
+    markers: Ergebnis von GetMarkers(). Rückgabe: dict mit
+      versions  {version_id: {kommentar_id: erledigt}}
+      frames    {version_id: [(frame, neues customData)]}
+      done, reopened  Anzahl Kommentare
+      other     Review-Marker in einer anderen Farbe als Rot und Grün
+      legacy    Review-Marker ohne Kommentar-Ids (altes Format)
+    """
+    versions, frames = {}, {}
+    other = legacy = 0
+    for frame, info in sorted(markers.items()):
+        if not is_review_marker(info):
+            continue
+        parsed = parse_custom_data(info.get("customData"))
+        if parsed is None or parsed[1] is None:
+            legacy += 1
+            continue
+        version_id, before, ids = parsed
+        now = info.get("color")
+        if now not in ("Red", "Green"):
+            other += 1
+            continue
+        if now == before:
+            continue
+        versions.setdefault(version_id, {}).update((i, now == "Green") for i in ids)
+        frames.setdefault(version_id, []).append((frame, build_custom_data(version_id, now, ids)))
+    values = [d for changes in versions.values() for d in changes.values()]
+    return {"versions": versions, "frames": frames, "done": values.count(True),
+            "reopened": values.count(False), "other": other, "legacy": legacy}
+
+
+def _comments(n):
+    return "1 Kommentar" if n == 1 else "%d Kommentare" % n
+
+
+def changes_text(changes):
+    """Vorschau für das Fenster, bevor etwas gesendet wird."""
+    lines = []
+    if changes["done"]:
+        lines.append("%s als erledigt an Review senden." % _comments(changes["done"]))
+    if changes["reopened"]:
+        lines.append("%s wieder auf offen setzen." % _comments(changes["reopened"]))
+    if not lines:
+        lines.append("Kein Marker umgefärbt. Der Abgleich holt nur die Kommentare.")
+    if changes["other"]:
+        lines.append("%d Review-Marker weder rot noch grün: Status bleibt, die Farbe geht beim Abgleich zurück." % changes["other"])
+    if changes["legacy"]:
+        lines.append("%d Review-Marker aus der alten Skript-Fassung: Farbänderungen daran gehen beim Abgleich verloren." % changes["legacy"])
+    return "\n".join(lines)
+
+
+def send_changes(timeline, client, changes):
+    """Sendet den Status an die Versionen aus den Markern. Rückgabe: Zeilen für das Fenster.
+
+    Wirft den Fehler weiter, wenn Review nicht antwortet. Kein Marker ist dann gelöscht.
+    """
+    done = reopened = lost = 0
+    for version_id, items in changes["versions"].items():
+        try:
+            missing = client.set_comments_done(version_id, items)
+        except Exception as e:  # noqa: BLE001
+            if getattr(e, "status", None) != 404 or not _version_gone(client, version_id):
+                raise
+            missing = list(items)
+        for frame, custom in changes["frames"][version_id]:
+            timeline.UpdateMarkerCustomData(frame, custom)
+        sent = [d for i, d in items.items() if i not in missing]
+        done += sent.count(True)
+        reopened += sent.count(False)
+        lost += len(items) - len(sent)
+    lines = []
+    if done:
+        lines.append("%s in Review erledigt." % _comments(done))
+    if reopened:
+        lines.append("%s in Review wieder offen." % _comments(reopened))
+    if lost:
+        lines.append("%s nicht gesendet, in Review gelöscht." % _comments(lost))
+    return lines
+
+
+def _version_gone(client, version_id):
+    """404 kann auch heißen, dass der Server den Endpunkt noch nicht kennt. Dann False."""
+    try:
+        client.version_comments(version_id)
+    except Exception as e:  # noqa: BLE001
+        if getattr(e, "status", None) == 404:
+            return True
+        raise
+    return False
+
+
+def sync_timeline(timeline, client, version_id, changes=None):
+    """Erst den Status senden, dann die Marker der Version neu setzen.
+
+    Die Reihenfolge ist wichtig: apply_markers() ersetzt alle Review-Marker, ein
+    nicht gesendetes Grün wäre danach weg.
+    """
+    if changes is None:
+        changes = status_changes(timeline.GetMarkers() or {})
+    lines = send_changes(timeline, client, changes)
+    try:
+        text = apply_markers(timeline, client.version_comments(version_id))
+    except Exception as e:  # noqa: BLE001
+        if not lines:
+            raise
+        text = "Der Status ist gesendet, die Marker sind nicht neu geholt: %s" % e
+    return "\n".join(lines + [text])

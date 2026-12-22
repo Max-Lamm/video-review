@@ -1,11 +1,11 @@
 # Resolve-Anbindung Stufe 2: Erledigt-Status zurück an Review
 
-Stand: 2026-12-22, Entwurf. Drei Entscheidungen von Max sind offen (Abschnitt am Ende).
+Stand: 2026-12-22. Tasks 1 bis 5 sind fertig. Offen: Task 6 (Deploy) und die Handabnahme.
 Baut auf `docs/specs/2026-12-10-resolve-anbindung-design.md` auf. Die Begriffe dort gelten weiter.
 
 **Fertig heißt:** Max färbt einen Review-Marker in Resolve grün und klickt „Abgleichen“. Der Kommentar steht danach in Review auf erledigt, der Kunde sieht das unter seinem Link. Rot öffnet den Kommentar wieder. Geprüft an einer echten Timeline mit eigenen Markern und mit zwei Kommentaren auf einem Frame.
 
-**Zieldatum:** offen, Max setzt es.
+**Zieldatum:** 2026-12-22.
 
 ## Ablauf für Max
 
@@ -77,36 +77,36 @@ Branch `resolve-rueckkanal`. Ein Task ist fertig, wenn seine Tests grün sind.
 
 ### Task 1: Annahmen in Resolve prüfen (vor allem Code)
 
-- [ ] Testmarker mit `customData` im neuen Format und 50 Ids setzen, zurücklesen: kommt der Text ungekürzt zurück?
-- [ ] Farbe in der Oberfläche von Rot auf Grün stellen: bleibt `customData` stehen, meldet `GetMarkers()` „Green“?
-- [ ] Marker in der Oberfläche verschieben und Timeline duplizieren: bleibt `customData` stehen?
-- [ ] Geht `customData` beim Umfärben verloren, stoppt der Plan hier. Ersatzweg: Zuordnung lokal in `links.json` über Timeline-Id, Frame und Name.
+- [x] Testmarker mit `customData` im neuen Format und 50 Ids setzen, zurücklesen: kommt der Text ungekürzt zurück?
+- [x] Farbe in der Oberfläche von Rot auf Grün stellen: bleibt `customData` stehen, meldet `GetMarkers()` „Green“?
+- [x] Marker in der Oberfläche verschieben und Timeline duplizieren: bleibt `customData` stehen?
+- [x] (nicht eingetreten) Geht `customData` beim Umfärben verloren, stoppt der Plan hier. Ersatzweg: Zuordnung lokal in `links.json` über Timeline-Id, Frame und Name.
 
 ### Task 2: Server
 
-- [ ] `model.php`: `set_comments_done(int $versionId, array $changes): array`.
-- [ ] `admin.php`: `handle_set_comments_done()` mit den Prüfungen oben. `index.php`: Route.
-- [ ] Unit: erledigt, wieder offen, fremde Version, gelöschte Id, doppelter Aufruf ohne Wirkung.
-- [ ] Smoke: mit Token 200, ohne Token 401, mit Session ohne CSRF 401, leere Liste 422.
+- [x] `model.php`: `set_comments_done(int $versionId, array $changes): array`.
+- [x] `admin.php`: `handle_set_comments_done()` mit den Prüfungen oben. `index.php`: Route.
+- [x] Unit: erledigt, wieder offen, fremde Version, gelöschte Id, doppelter Aufruf ohne Wirkung.
+- [x] Smoke: mit Token 200, ohne Token 401, mit Session ohne CSRF 401, leere Liste 422.
 
 ### Task 3: Rechnung in `review_core.py`
 
-- [ ] `group_markers()` schreibt das neue `customData`.
-- [ ] `parse_custom_data(text)`: neues Format, altes Format, unlesbar.
-- [ ] `status_changes(markers)`: Änderungen pro Version, dazu Anzahl anderer Farben und alter Marker. Ohne Netz.
-- [ ] Tests zu jeder Zeile der Regeltabelle, zu zwei Kommentaren auf einem Frame und zu Markern aus zwei Versionen.
+- [x] `group_markers()` schreibt das neue `customData`.
+- [x] `parse_custom_data(text)`: neues Format, altes Format, unlesbar.
+- [x] `status_changes(markers)`: Änderungen pro Version, dazu Anzahl anderer Farben und alter Marker. Ohne Netz.
+- [x] Tests zu jeder Zeile der Regeltabelle, zu zwei Kommentaren auf einem Frame und zu Markern aus zwei Versionen.
 
 ### Task 4: Client und Skript
 
-- [ ] `review_api.py`: `set_comments_done(version_id, changes)`.
-- [ ] Ablauf „senden, `customData` anpassen, holen“ als Funktion in `review_core.py`, damit ein Fake-Client ihn testen kann.
-- [ ] Test: Der Fake-Client wirft einen Fehler, danach sind alle Marker unverändert.
-- [ ] `Review Marker holen.py`: Vorschau beim Öffnen, Knopf „Abgleichen“, Ergebnis im Fenster.
+- [x] `review_api.py`: `set_comments_done(version_id, changes)`.
+- [x] Ablauf „senden, `customData` anpassen, holen“ als Funktion in `review_core.py`, damit ein Fake-Client ihn testen kann.
+- [x] Test: Der Fake-Client wirft einen Fehler, danach sind alle Marker unverändert.
+- [x] `Review Marker holen.py`: Vorschau beim Öffnen, Knopf „Abgleichen“, Ergebnis im Fenster.
 
 ### Task 5: Doku und Tests
 
-- [ ] README, Abschnitt Resolve-Anbindung: Regeln und Ablauf. CLAUDE.md: Ergebnisse aus Task 1.
-- [ ] Alle Tests: `unit.php`, `smoke.sh`, `e2e.sh`, Python mit 3.13 und ResolvePython 3.14. Zwei Smoke-Fehler sind bekannt („trash_days“, „Projektseite ohne Skript“), weitere sind neu.
+- [x] README, Abschnitt Resolve-Anbindung: Regeln und Ablauf. CLAUDE.md: Ergebnisse aus Task 1.
+- [x] Alle Tests: `unit.php`, `smoke.sh`, `e2e.sh`, Python mit 3.13 und ResolvePython 3.14. Zwei Smoke-Fehler sind bekannt („trash_days“, „Projektseite ohne Skript“), weitere sind neu.
 
 ### Task 6: Deploy (nur auf Max' Wort)
 
@@ -127,8 +127,15 @@ Branch `resolve-rueckkanal`. Ein Task ist fertig, wenn seine Tests grün sind.
 - Kommentare in Resolve schreiben, beantworten oder löschen.
 - Einzelne Kommentare eines gemeinsamen Markers in Resolve abhaken.
 
-## Offene Entscheidungen
+## Entscheidungen (Max, 2026-12-22)
 
-1. **Signal für „erledigt“:** Empfehlung Grün. Löschen als Signal ist riskant, ein versehentlich gelöschter Marker wäre für den Kunden dann „erledigt“.
-2. **Abgleich auch beim Hochladen:** Empfehlung nein in dieser Stufe. „Review hochladen“ bleibt unberührt. Vergisst Max den Abgleich in der Praxis, kommt er dort als kleiner Schritt dazu.
-3. **Zieldatum.**
+1. Grün ist das Signal für „erledigt“. Ein gelöschter Marker ändert nichts.
+2. „Review hochladen“ sendet in dieser Stufe keinen Status.
+
+## Ergebnis
+
+- `customData` übersteht Umfärben und Verschieben in der Oberfläche und das Duplizieren der Timeline (Resolve 21.2.2, 360 Zeichen).
+- Durchlauf auf einer echten Timeline gegen einen lokalen Server: holen, umfärben, Server weg, abgleichen, wieder öffnen. Eigene Marker blieben stehen. Das Umfärben lief dabei per Skript.
+- Der Dialog lief nur mit einer Attrappe des UIManagers. Das echte Fenster gehört zur Handabnahme.
+- Tests: `unit.php` 237, `smoke.sh` 401 (plus die 2 bekannten Fehler), `e2e.sh` 384, Python 76 (System-Python und ResolvePython).
+- Ein 404 vom Server gilt nur dann als „Version gelöscht“, wenn auch die Kommentare der Version 404 liefern. Sonst bricht der Abgleich ab. So löscht ein alter Server ohne den Endpunkt keine Marker.

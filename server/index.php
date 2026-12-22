@@ -152,6 +152,12 @@ if (preg_match('#^/admin/versions/(\d+)/comments$#', $path, $m) && $method === '
     handle_version_comments((int)$m[1]);
 }
 
+if (preg_match('#^/admin/versions/(\d+)/comments/done$#', $path, $m) && $method === 'POST') {
+    require_admin();
+    require_csrf();
+    handle_set_comments_done((int)$m[1], read_json_body());
+}
+
 if (preg_match('#^/admin/versions/(\d+)/uploaded$#', $path, $m) && $method === 'POST') {
     require_admin();
     require_csrf();

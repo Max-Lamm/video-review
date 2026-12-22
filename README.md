@@ -329,7 +329,17 @@ Einfacher geht es mit dem Skript „Review Marker holen“ (siehe „Resolve-Anb
 Zwei Skripte im Menü *Workspace → Scripts* von Resolve Studio. Spec: `docs/specs/2026-12-10-resolve-anbindung-design.md`.
 
 - **Review hochladen** rendert die aktuelle Timeline mit einem Render-Preset in einen Temp-Ordner und lädt die Datei zu Review. Ziel ist eine neue Version, ein neues Video in einem Projekt, ein neues Video in einem neuen Projekt oder ein Einzelnes Video. Framerate und Start-Timecode der Timeline gehen mit. Das Skript merkt sich, welche Timeline zu welchem Video gehört und welches Resolve-Projekt zu welchem Review-Projekt.
-- **Review Marker holen** setzt die Kommentare einer Version als Marker auf die aktuelle Timeline. Offen rot, erledigt grün. Das Skript löscht nur Marker, die es selbst gesetzt hat (customData `review:<version_id>`). Liegt auf einem Frame schon ein eigener Marker, rückt der Review-Marker einen Frame weiter.
+- **Review Marker holen** gleicht die Marker der aktuellen Timeline mit Review ab. Der Knopf „Abgleichen“ sendet zuerst den Erledigt-Status und setzt dann die Kommentare einer Version als Marker. Offen rot, erledigt grün. Das Skript löscht nur Marker, die es selbst gesetzt hat (customData fängt mit `review:` an). Liegt auf einem Frame schon ein eigener Marker, rückt der Review-Marker einen Frame weiter.
+
+**Erledigt-Status aus Resolve**
+
+Einen Review-Marker auf Grün (*Green*) stellen, dann „Review Marker holen“ öffnen und „Abgleichen“ klicken. Das Fenster zeigt vorher, wie viele Kommentare sich ändern.
+
+- Rot auf Grün setzt alle Kommentare des Markers auf erledigt, Grün auf Rot öffnet sie wieder.
+- Das Skript sendet nur Marker, deren Farbe sich seit dem letzten Holen geändert hat. Haken aus dem Browser bleiben erhalten.
+- Andere Farben und gelöschte Marker ändern nichts in Review. Der Abgleich setzt diese Marker neu.
+- Mehrere Kommentare auf einem Frame teilen sich einen Marker. Einzeln abhaken geht dort nur im Browser, ebenso bei Kommentaren ohne Timecode.
+- Scheitert das Senden, bleiben alle Marker unverändert.
 
 **Einrichten**
 

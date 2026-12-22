@@ -103,6 +103,20 @@ return $c;
         c = self.client.version_comments(r["version_id"])
         self.assertEqual((c["version"]["fps"], c["comments"]), (23.976, []))
 
+    def test_erledigt_status(self):
+        v = self.new_video("Erledigt")
+        url = "%s/api/review/%s/comments" % (APP, v["slug"])
+        body = json.dumps({"author": "Anna", "email": "anna@example.com", "body": "heller", "t": 1.0}).encode()
+        req = urllib.request.Request(url, data=body, method="POST", headers={"Content-Type": "application/json"})
+        cid = json.loads(urllib.request.urlopen(req).read())["id"]
+        self.assertEqual(self.client.set_comments_done(v["version_id"], {cid: True, 999999: True}), [999999])
+        self.assertTrue(self.client.version_comments(v["version_id"])["comments"][0]["done"])
+        self.client.set_comments_done(v["version_id"], {cid: False})
+        self.assertFalse(self.client.version_comments(v["version_id"])["comments"][0]["done"])
+        with self.assertRaises(api.ApiError) as ctx:
+            self.client.set_comments_done(999999, {cid: True})
+        self.assertEqual(ctx.exception.status, 404)
+
     def test_upload_komplett(self):
         v = self.new_video("Upload komplett")
         seen = []

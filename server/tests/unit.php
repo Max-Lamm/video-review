@@ -475,6 +475,39 @@ check('25 fps ohne Start', [25.0, '01:00:00:00'], parse_fps_start(['fps' => 25])
 check('23.976 mit Start', [23.976, '00:59:50:23'], parse_fps_start(['fps' => 23.976, 'start_tc' => '00:59:50:23']));
 check('fps als Text', [29.97, '01:00:00:00'], parse_fps_start(['fps' => '29.97']));
 
+echo "\nErledigt-Status aus Resolve\n";
+(function () {
+    $video = function (string $slug): int {
+        db_run('INSERT INTO videos (slug, title, created_at) VALUES (:s, :s, :c)', [':s' => $slug, ':c' => now_iso()]);
+        $vid = (int)db()->lastInsertRowID();
+        db_run("INSERT INTO versions (video_id, number, bunny_guid, created_at) VALUES (:v, 1, :g, :c)",
+            [':v' => $vid, ':g' => 'guid-' . $slug, ':c' => now_iso()]);
+        return (int)db()->lastInsertRowID();
+    };
+    $comment = function (int $ver): int {
+        db_run("INSERT INTO comments (version_id, author, t, body, created_at) VALUES (:v, 'A', 1.0, 'x', :c)", [':v' => $ver, ':c' => now_iso()]);
+        return (int)db()->lastInsertRowID();
+    };
+    $done = fn(int $id): int => (int)db_one('SELECT done FROM comments WHERE id = :i', [':i' => $id])['done'];
+    $v1 = $video('resolvedone1');
+    $v2 = $video('resolvedone2');
+    [$a, $b, $other] = [$comment($v1), $comment($v1), $comment($v2)];
+    check('Zwei erledigt', ['updated' => [$a, $b], 'missing' => []],
+        set_comments_done($v1, [['id' => $a, 'done' => true], ['id' => $b, 'done' => true]]));
+    check('Stand in der Datenbank', [1, 1], [$done($a), $done($b)]);
+    check('Doppelter Aufruf', ['updated' => [$a], 'missing' => []], set_comments_done($v1, [['id' => $a, 'done' => true]]));
+    set_comments_done($v1, [['id' => $a, 'done' => false]]);
+    check('Wieder offen', [0, 1], [$done($a), $done($b)]);
+    check('Fremde Version und gelöschte Id', ['updated' => [], 'missing' => [$other, 999999]],
+        set_comments_done($v1, [['id' => $other, 'done' => true], ['id' => 999999, 'done' => true]]));
+    check('Fremder Kommentar unverändert', 0, $done($other));
+})();
+check('Änderungen gültig', [['id' => 4, 'done' => false]], parse_done_changes([['id' => 4, 'done' => false, 'x' => 1]]));
+check('Änderungen ungültig', array_fill(0, 7, null), array_map('parse_done_changes', [
+    null, [], 'x', [['id' => '4', 'done' => true]], [['id' => 0, 'done' => true]], [['id' => 4, 'done' => 1]],
+    array_fill(0, 501, ['id' => 1, 'done' => true]),
+]));
+
 // --- weitere Tests hier einfügen ---
 
 echo "\n$pass bestanden, $fail fehlgeschlagen\n";

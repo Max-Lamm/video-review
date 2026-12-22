@@ -167,6 +167,35 @@ function version_comments(int $versionId, bool $withEmail = false): array {
     }, $rows);
 }
 
+/**
+ * Setzt den Erledigt-Status mehrerer Kommentare einer Version in einer
+ * Transaktion. $changes: Liste aus ['id' => int, 'done' => bool]. Eine Id, die
+ * es nicht gibt oder die zu einer anderen Version gehört, steht in 'missing'.
+ */
+function set_comments_done(int $versionId, array $changes): array {
+    $updated = [];
+    $missing = [];
+    db()->exec('BEGIN IMMEDIATE');
+    try {
+        foreach ($changes as $c) {
+            db_run(
+                'UPDATE comments SET done = :done WHERE id = :id AND version_id = :vid',
+                [':done' => $c['done'] ? 1 : 0, ':id' => $c['id'], ':vid' => $versionId]
+            );
+            if (db()->changes() === 0) {
+                $missing[] = $c['id'];
+            } else {
+                $updated[] = $c['id'];
+            }
+        }
+        db()->exec('COMMIT');
+    } catch (Throwable $e) {
+        db()->exec('ROLLBACK');
+        throw $e;
+    }
+    return ['updated' => $updated, 'missing' => $missing];
+}
+
 /* ---------- Bunny-Stand und Aufrufe ---------- */
 
 /**

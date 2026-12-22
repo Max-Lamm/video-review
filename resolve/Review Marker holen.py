@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Review Marker holen: Kommentare einer Version als Marker auf die aktuelle Timeline setzen.
+"""Review Marker holen: Erledigt-Status senden, dann Kommentare als Marker auf die aktuelle Timeline setzen.
 
 Läuft in Resolve Studio über Workspace → Scripts → Utility. Das Skript löscht
 nur Marker, deren customData mit „review:“ anfängt. Eigene Marker bleiben stehen.
+Ein grün gefärbter Review-Marker setzt seine Kommentare in Review auf erledigt.
 Spec: docs/specs/2026-12-10-resolve-anbindung-design.md
 """
 
@@ -54,6 +55,7 @@ class Picker:
         self.links = links
         self.videos = core.video_choices(links)
         self.versions = []
+        self.changes = self.read_changes()
         link = state.timeline_video(timeline.GetUniqueId())
         self.win = disp.AddWindow(
             {"ID": "ReviewMarker", "WindowTitle": "Review Marker holen", "Geometry": [250, 200, 560, 380]},
@@ -65,7 +67,7 @@ class Picker:
                 ui.HGroup({"Weight": 0}, [
                     ui.HGap(),
                     ui.Button({"ID": "Close", "Text": "Schließen"}),
-                    ui.Button({"ID": "Go", "Text": "Marker setzen"}),
+                    ui.Button({"ID": "Go", "Text": "Abgleichen"}),
                 ]),
             ])],
         )
@@ -80,6 +82,9 @@ class Picker:
         self.win.On.Close.Clicked = lambda ev: disp.ExitLoop()
         self.win.On.ReviewMarker.Close = lambda ev: disp.ExitLoop()
         self.load_versions()
+
+    def read_changes(self):
+        return core.status_changes(self.timeline.GetMarkers() or {})
 
     def load_versions(self):
         it = self.items
@@ -98,15 +103,21 @@ class Picker:
         self.versions = sorted(data.get("versions", []), key=lambda v: v["number"], reverse=True)
         it["Version"].AddItems(["v%d (%d Kommentare)" % (v["number"], v.get("comment_count", 0)) for v in self.versions])
         it["Go"].Enabled = bool(self.versions)
-        it["Status"].Text = "" if self.versions else "Das Video hat keine Version."
+        it["Status"].Text = core.changes_text(self.changes) if self.versions else "Das Video hat keine Version."
 
     def on_go(self, ev):
         i = self.items["Version"].CurrentIndex
         if not (0 <= i < len(self.versions)):
             return
         try:
-            data = self.client.version_comments(self.versions[i]["id"])
-            self.items["Status"].Text = core.apply_markers(self.timeline, data)
+            changes = self.read_changes()
+            if changes != self.changes:
+                # Seit der Vorschau umgefärbt: erst zeigen, was gesendet wird.
+                self.changes = changes
+                self.items["Status"].Text = "Die Marker haben sich geändert. Bitte noch einmal klicken.\n" + core.changes_text(changes)
+                return
+            self.items["Status"].Text = core.sync_timeline(self.timeline, self.client, self.versions[i]["id"], changes)
+            self.changes = self.read_changes()
         except (api.ApiError, core.TimecodeError) as e:
             self.items["Status"].Text = str(e)
         except Exception as e:  # noqa: BLE001

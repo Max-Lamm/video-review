@@ -200,6 +200,16 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     check "Kommentare ohne Token" 401 "$(code "$BASE/admin/versions/$RVER/comments")"
     check "Kommentare unbekannte Version" 404 "$(tcode "$TOKEN" "$BASE/admin/versions/999999/comments")"
     check "Kommentare: leere Liste" "[]" "$(tget "/admin/versions/$RVER/comments" | jfield comments)"
+    DONE='{"changes":[{"id":999999,"done":true}]}'
+    tpost "/admin/versions/$RVER/comments/done" "$DONE"
+    check "Erledigt-Status mit Token" 200 "$RCODE"
+    check "Unbekannter Kommentar gemeldet" "[999999]" "$(echo "$RBODY" | jfield missing)"
+    tpost "/admin/versions/$RVER/comments/done" '{"changes":[]}'
+    check "Erledigt-Status ohne Änderungen" 422 "$RCODE"
+    tpost /admin/versions/999999/comments/done "$DONE"
+    check "Erledigt-Status unbekannte Version" 404 "$RCODE"
+    check "Erledigt-Status ohne Token" 401 "$(code -X POST -H "$J" -d "$DONE" "$BASE/admin/versions/$RVER/comments/done")"
+    check "Erledigt-Status mit Session ohne CSRF" 401 "$(code -b "$JAR" -X POST -H "$J" -d "$DONE" "$BASE/admin/versions/$RVER/comments/done")"
     post_code /admin/trash "$(ti video "$RVID")" > /dev/null
     post_code /admin/trash/purge "$(ti video "$RVID")" > /dev/null
 
