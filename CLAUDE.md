@@ -14,3 +14,4 @@ Betrieb, Deploy und Tests stehen in der `README.md`. Hier stehen nur Stolperfall
 - `apply_markers()` nie allein aufrufen, immer über `sync_timeline()`. Sonst löscht das Holen ein Grün, das Review noch nicht kennt.
 - Zuerst `deploy.sh`, dann `resolve/install.sh`. Das Skript braucht den Endpunkt `/admin/versions/<id>/comments/done`.
 - Resolve-Module gehören nicht in den Scripts-Ordner von Resolve. Resolve zeigt dort jede `.py`-Datei als Menüeintrag. `install.sh` legt sie nach `~/Library/Application Support/review-resolve/lib/`.
+- `unit.php` und `smoke.sh` nutzen dieselbe Test-Datenbank (`unit.php` löscht sie beim Start). Nacheinander starten oder jedem ein eigenes `TMPDIR` geben, sonst entstehen falsche Fehler.
