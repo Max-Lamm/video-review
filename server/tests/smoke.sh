@@ -431,7 +431,7 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     }
     check "Liste: Projekt" "$TPID" "$(trashitem project smoke-trash id)"
     check "Liste: Löschtag gesetzt" 1 "$(trashitem project smoke-trash purge_at | grep -c '^20[0-9-]*T[0-9:]*Z$')"
-    check "Liste: trash_days" 30 "$(auth_body "$BASE/admin/trash" | jfield trash_days)"
+    check "Liste: trash_days" 14 "$(auth_body "$BASE/admin/trash" | jfield trash_days)"
     check "Auswahl leer" 422 "$(post_code /admin/trash '{"items":[]}')"
     check "Auswahl ohne Liste" 422 "$(post_code /admin/trash '{}')"
     check "Auswahl mit unbekanntem Typ" 422 "$(post_code /admin/trash '{"items":[{"type":"comment","id":1}]}')"
@@ -534,7 +534,8 @@ if [[ -n "${ADMIN_PASSWORD:-}" && -n "${FAKE_BUNNY:-}" ]]; then
     check "Kachel mit Vorschaubild" 1 "$(echo "$PAGE" | grep -c 'thumbnail.jpg')"
     check "Kachel mit Version ab v2" 1 "$(echo "$PAGE" | grep -c 'tile__ver">v2<')"
     check "Kachel mit Kommentarzahl" 1 "$(echo "$PAGE" | grep -c '0 Kommentare')"
-    check "Projektseite ohne Skript" 0 "$(echo "$PAGE" | grep -c '<script')"
+    check "Projektseite: nur ein Skript" 1 "$(echo "$PAGE" | grep -o '<script' | wc -l | tr -d ' ')"
+    check "Projektseite: Skript ist project.js" 1 "$(echo "$PAGE" | grep -c '<script src="[^"]*/project\.js[?"]')"
     check "Projektseite zählt nicht" 0 "$(vcount "$KVID" 2)"
     curl -s -o /dev/null -A "$UA" "$BASE/p/$KPSLUG"
     check "Projektseite zählt nicht, auch mit Browser" 0 "$(vcount "$KVID" 2)"
